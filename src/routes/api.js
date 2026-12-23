@@ -172,14 +172,24 @@ router.get('/bookings', async (req, res) => {
         
     }
     
-    const limit = parseInt(req.query.limit, 10) || 50;
-    const offset = parseInt(req.query.offset, 10) || 0;
+    const { startDate, endDate } = req.query;
+    const queryOptions = {
+        attributes: ['id', 'room_id', 'client_id', 'client_name', 'source_channel', 'start_date', 'end_date', 'status', 'price_per_night', 'email', 'notes', 'time_slot']
+    };
 
-    const bookings = await Booking.findAll({
-        attributes: ['id', 'room_id', 'client_id', 'client_name', 'source_channel', 'start_date', 'end_date', 'status', 'price_per_night', 'email', 'notes', 'time_slot'],
-        limit,
-        offset
-    });
+    if (startDate && endDate) {
+        queryOptions.where = {
+            [Op.and]: [
+                { start_date: { [Op.lte]: endDate } },
+                { end_date: { [Op.gte]: startDate } }
+            ]
+        };
+    } else {
+        queryOptions.limit = parseInt(req.query.limit, 10) || 50;
+        queryOptions.offset = parseInt(req.query.offset, 10) || 0;
+    }
+
+    const bookings = await Booking.findAll(queryOptions);
 
     res.json({
         message: "success",
