@@ -188,6 +188,13 @@ class RoomPlanner extends HTMLElement {
     async connectedCallback() {
         await this.fetchData(); 
         this.renderView();
+        
+        // Ensure wizard exists in DOM
+        if (!document.querySelector('booking-wizard')) {
+            const wizard = document.createElement('booking-wizard');
+            document.body.appendChild(wizard);
+        }
+
         // Usamos delegación de eventos en el contenedor principal
         this.shadowRoot.getElementById('plannerGrid').addEventListener('click', (event) => this.handleGridClick(event));
         document.addEventListener('booking-saved', () => this.refreshPlanner());
@@ -541,17 +548,15 @@ class RoomPlanner extends HTMLElement {
         }
     }
    
-    // Lógica de click separada que EMITE UN EVENTO
+    // Lógica de click separada que abre el booking-wizard
     handleCellClickLogic(cell) {
         const dateStr = cell.dataset.dateStr;
-        const timeSlot = cell.dataset.timeSlot; // Get the time slot from the clicked cell
+        const timeSlot = cell.dataset.timeSlot; 
         const [y, m, d] = dateStr.split('-');
-        const clickedDate = new Date(Date.UTC(parseInt(y), parseInt(m) - 1, parseInt(d)));
-        const formattedDate = dateStr; // Formato YYYY-MM-DD
+        const formattedDate = dateStr; 
         const roomId = parseInt(cell.dataset.roomId);
         const roomDetails = this.rooms.find(r => r.id === roomId);
 
-        // Find existing booking that starts *at or before* this specific slot, and covers it.
         const existingBooking = this.findBookingForSlot(roomId, formattedDate, timeSlot);
 
         const eventDetail = {
@@ -559,23 +564,43 @@ class RoomPlanner extends HTMLElement {
             roomName: roomDetails ? roomDetails.name : `Habitación ${roomId}`,
             roomPrice: roomDetails ? roomDetails.price : 0,
             
-            // Usamos los datos de la reserva existente o valores por defecto para NUEVA RESERVA
             startDate: existingBooking ? existingBooking.start_date : formattedDate,
             timeSlot: existingBooking ? existingBooking.time_slot : timeSlot, 
             endDate: existingBooking ? existingBooking.end_date : '', 
             clientName: existingBooking ? existingBooking.client_name : '',
-            status: existingBooking ? existingBooking.status : 'reserved', // Nueva reserva por defecto es 'reserved'
-            pricePerNight: existingBooking ? existingBooking.price_per_night : roomDetails.price,
+            status: existingBooking ? existingBooking.status : 'reserved',
+            pricePerNight: existingBooking ? existingBooking.price_per_night : (roomDetails ? roomDetails.price : 0),
 
-            bookingId: existingBooking ? existingBooking.id : null, // null para nueva reserva
-            notes: existingBooking ? existingBooking.notes : '', // Notas de la reserva existente o vacío
-            clientEmail: existingBooking ? existingBooking.email : '', // Pass email if exists
-            clientId: existingBooking ? existingBooking.client_id : null // Pass client ID for company dropdown
+            bookingId: existingBooking ? existingBooking.id : null,
+            notes: existingBooking ? existingBooking.notes : '',
+            clientEmail: existingBooking ? existingBooking.email : '',
+            clientId: existingBooking ? existingBooking.client_id : null,
+            source: existingBooking ? existingBooking.source : 'Directo',
+            adults: existingBooking ? existingBooking.adults : 1,
+            children: existingBooking ? existingBooking.children : 0,
+            babies: existingBooking ? existingBooking.babies : 0,
+            bed_configuration: existingBooking ? existingBooking.bed_configuration : 'Matrimonial',
+            document_number: existingBooking ? existingBooking.document_number : '',
+            nationality: existingBooking ? existingBooking.nationality : '',
+            phone: existingBooking ? existingBooking.phone : '',
+            companions: existingBooking ? existingBooking.companions : [],
+            eta: existingBooking ? existingBooking.eta : '',
+            has_parking: existingBooking ? existingBooking.has_parking : false,
+            license_plate: existingBooking ? existingBooking.license_plate : '',
+            has_pets: existingBooking ? existingBooking.has_pets : false,
+            invoice_type: existingBooking ? existingBooking.invoice_type : 'B',
+            cuit: existingBooking ? existingBooking.cuit : '',
+            business_name: existingBooking ? existingBooking.business_name : '',
+            address: existingBooking ? existingBooking.address : '',
+            payment_method: existingBooking ? existingBooking.payment_method : 'Efectivo',
+            total_amount: existingBooking ? existingBooking.total_amount : (roomDetails ? roomDetails.price : 0),
+            deposit_amount: existingBooking ? existingBooking.deposit_amount : 0
         };
 
-        document.dispatchEvent(new CustomEvent('open-booking-modal', {
-            detail: eventDetail
-        }));
+        const wizard = document.querySelector('booking-wizard');
+        if (wizard) {
+            wizard.open(eventDetail);
+        }
     }
 
     handleRoomHeaderClick(event) {
