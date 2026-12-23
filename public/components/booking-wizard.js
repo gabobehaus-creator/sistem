@@ -284,6 +284,9 @@ class BookingWizard extends HTMLElement {
             this.bookingData.children = parseInt(body.querySelector('#children').value) || 0;
             this.bookingData.babies = parseInt(body.querySelector('#babies').value) || 0;
             this.bookingData.bed_configuration = body.querySelector('#bed_configuration').value;
+
+            const ageInputs = body.querySelectorAll('.child-age-input');
+            this.bookingData.children_ages = Array.from(ageInputs).map(inp => parseInt(inp.value) || 0);
         } else if (this.step === 2) {
             this.bookingData.client_name = body.querySelector('#client_name').value;
             this.bookingData.document_number = body.querySelector('#document_number').value;
@@ -438,6 +441,10 @@ class BookingWizard extends HTMLElement {
                 <div id="babyAlert" class="alert-box" style="display: ${this.bookingData.babies > 0 ? 'block' : 'none'};">
                     Coordinar cuna con Housekeeping
                 </div>
+                <div id="childrenAgesContainer" style="margin-bottom: 15px;"></div>
+                <div id="babyAlert" class="alert-box" style="display: ${this.bookingData.babies > 0 ? 'block' : 'none'};">
+                    Coordinar cuna con Housekeeping
+                </div>
                 <div class="form-group">
                     <label>Configuración de Camas</label>
                     <select id="bed_configuration">
@@ -446,6 +453,28 @@ class BookingWizard extends HTMLElement {
                     </select>
                 </div>
             `;
+
+            const renderChildrenAges = () => {
+                const count = parseInt(body.querySelector('#children').value) || 0;
+                const container = body.querySelector('#childrenAgesContainer');
+                container.innerHTML = '';
+                if (count > 0) {
+                    let html = '<label>Edades de los Niños</label><div style="display: flex; gap: 10px; flex-wrap: wrap;">';
+                    for (let i = 0; i < count; i++) {
+                        const ageVal = (this.bookingData.children_ages && this.bookingData.children_ages[i] !== undefined) ? this.bookingData.children_ages[i] : '';
+                        html += `<input type="number" class="child-age-input" placeholder="Edad niño ${i+1}" value="${ageVal}" style="width: 100px;" min="0" max="17">`;
+                    }
+                    html += '</div>';
+                    container.innerHTML = html;
+                }
+            };
+
+            renderChildrenAges();
+
+            body.querySelector('#children').addEventListener('input', () => {
+                renderChildrenAges();
+            });
+
             body.querySelector('#babies').addEventListener('input', (e) => {
                 const val = parseInt(e.target.value) || 0;
                 body.querySelector('#babyAlert').style.display = val > 0 ? 'block' : 'none';
