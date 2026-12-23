@@ -3,7 +3,7 @@ class RoomPlanner extends HTMLElement {
         super();
         const shadow = this.attachShadow({ mode: 'open' });
         
-        this.rooms = []; this.bookings = []; this.today = new Date();
+        this.rooms = []; this.bookings = []; this.incomingBookings = []; this.today = new Date();
         this.viewMode = 'week';
         this.currentViewDate = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
         this.monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -142,12 +142,114 @@ class RoomPlanner extends HTMLElement {
             .view-button { background: #e2e8f0; color: #4a5568; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight: 600; transition: background 0.2s; }
             .view-button:hover { background: #cbd5e0; }
             .view-button.active { background: #0056b3; color: white; }
+
+            /* Notificaciones OTA Styles */
+            .notification-btn {
+                position: relative;
+                background: #ff9800;
+                color: white;
+                border: none;
+                padding: 6px 14px;
+                cursor: pointer;
+                border-radius: 4px;
+                font-weight: 600;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                transition: background 0.2s;
+            }
+            .notification-btn:hover { background: #f57c00; }
+            .notification-badge {
+                background: #e53e3e;
+                color: white;
+                border-radius: 50%;
+                padding: 2px 6px;
+                font-size: 0.75rem;
+                font-weight: bold;
+            }
+            .incoming-modal {
+                display: none;
+                position: fixed;
+                top: 0; left: 0; width: 100%; height: 100%;
+                background: rgba(0,0,0,0.5);
+                z-index: 1100;
+                justify-content: center;
+                align-items: center;
+            }
+            .incoming-modal.active { display: flex; }
+            .incoming-modal-content {
+                background: white;
+                width: 800px;
+                max-width: 95%;
+                max-height: 85vh;
+                border-radius: 8px;
+                display: flex;
+                flex-direction: column;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+                overflow: hidden;
+            }
+            .incoming-modal-header {
+                padding: 16px 20px;
+                background: #0056b3;
+                color: white;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .incoming-modal-header h2 { margin: 0; font-size: 1.2rem; }
+            .incoming-modal-body {
+                padding: 20px;
+                overflow-y: auto;
+                flex: 1;
+            }
+            .incoming-table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 10px;
+            }
+            .incoming-table th, .incoming-table td {
+                border: 1px solid #cbd5e0;
+                padding: 8px 12px;
+                text-align: left;
+                font-size: 0.85rem;
+            }
+            .incoming-table th {
+                background: #f7fafc;
+                color: #2d3748;
+            }
+            .action-buttons {
+                display: flex;
+                gap: 6px;
+            }
+            .btn-sm {
+                padding: 4px 8px;
+                font-size: 0.75rem;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                font-weight: 600;
+            }
             </style>
+
+            <div class="incoming-modal" id="incomingModal">
+                <div class="incoming-modal-content">
+                    <div class="incoming-modal-header">
+                        <h2>Reservas Entrantes de Booking.com (Pendientes de Sincronización)</h2>
+                        <button class="close-btn" id="closeIncomingModal">&times;</button>
+                    </div>
+                    <div class="incoming-modal-body" id="incomingModalBody">
+                        <!-- Dynamic incoming bookings list -->
+                    </div>
+                </div>
+            </div>
 
             <div class="month-selector">
                 <div style="display: flex; gap: 10px; align-items: center;">
                     <button class="nav-button" id="prevMonth">&lt; Anterior</button>
                     <button class="nav-button" id="nextMonth">Siguiente &gt;</button>
+                    <button class="notification-btn" id="notificationBtn">
+                        🔔 Reservas OTA <span class="notification-badge" id="notificationBadge">0</span>
+                    </button>
                 </div>
                 <span id="currentMonthDisplay" class="month-title">Mes Actual</span>
                 <div class="view-selector">
@@ -205,6 +307,9 @@ class RoomPlanner extends HTMLElement {
         this.shadowRoot.getElementById('btnMonth').addEventListener('click', () => this.switchViewMode('month'));
         // Add event listener for room header clicks
         this.shadowRoot.getElementById('plannerGrid').addEventListener('click', (event) => this.handleRoomHeaderClick(event));
+
+        this.shadowRoot.getElementById('notificationBtn').addEventListener('click', () => this.openIncomingModal());
+        this.shadowRoot.getElementById('closeIncomingModal').addEventListener('click', () => this.closeIncomingModal());
     }
 
     switchViewMode(mode) {
@@ -240,16 +345,186 @@ class RoomPlanner extends HTMLElement {
     async fetchData() {
         try {
             const { startDate, endDate } = this._getPeriodRange();
-            const [roomsRes, bookingsRes] = await Promise.all([
-                fetch('/api/rooms'), fetch(`/api/bookings?startDate=${startDate}&endDate=${endDate}`)
+            const [roomsRes, bookingsRes, incomingRes] = await Promise.all([
+                fetch('/api/rooms'), fetch(`/api/bookings?startDate=${startDate}&endDate=${endDate}`), fetch('/api/bookings/incoming')
             ]);
-            if (roomsRes.status === 401 || bookingsRes.status === 401) { window.location.href = '/'; return; }
+            if (roomsRes.status === 401 || bookingsRes.status === 401 || incomingRes.status === 401) { window.location.href = '/'; return; }
             const roomsData = await roomsRes.json();
             const bookingsData = await bookingsRes.json();
+            const incomingData = await incomingRes.json();
             this.rooms = roomsData.data || roomsData; 
             this.bookings = Array.isArray(bookingsData) ? bookingsData : (bookingsData.data || []);
+            this.incomingBookings = Array.isArray(incomingData) ? incomingData : (incomingData.data || []);
+            this.updateNotificationBadge();
         } catch (error) {
             console.error("Error en fetchData:", error);
+        }
+    }
+
+    updateNotificationBadge() {
+        const badge = this.shadowRoot.getElementById('notificationBadge');
+        if (badge) {
+            badge.textContent = this.incomingBookings.length;
+        }
+    }
+
+    openIncomingModal() {
+        this.renderIncomingTable();
+        this.shadowRoot.getElementById('incomingModal').classList.add('active');
+    }
+
+    closeIncomingModal() {
+        this.shadowRoot.getElementById('incomingModal').classList.remove('active');
+    }
+
+    renderIncomingTable() {
+        const body = this.shadowRoot.getElementById('incomingModalBody');
+        if (!this.incomingBookings || this.incomingBookings.length === 0) {
+            body.innerHTML = '<p>No hay reservas entrantes pendientes de sincronización.</p>';
+            return;
+        }
+
+        let html = `
+            <table class="incoming-table">
+                <thead>
+                    <tr>
+                        <th>Huésped</th>
+                        <th>Canal</th>
+                        <th>Check-in</th>
+                        <th>Check-out</th>
+                        <th>Habitación Sugerida</th>
+                        <th>Tarifa</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        this.incomingBookings.forEach(b => {
+            const roomObj = this.rooms.find(r => r.id == b.room_id);
+            const roomName = roomObj ? roomObj.name : (b.room_id ? `Habitación ID ${b.room_id}` : 'No asignada');
+            html += `
+                <tr>
+                    <td>${b.client_name || 'Sin nombre'}</td>
+                    <td>${b.source || 'Booking'}</td>
+                    <td>${b.start_date}</td>
+                    <td>${b.end_date}</td>
+                    <td>${roomName}</td>
+                    <td>$${b.total_amount || 0}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn-sm btn-success accept-direct-btn" data-id="${b.id}">Aceptar</button>
+                            <button class="btn-sm btn-primary edit-approve-btn" data-id="${b.id}">Editar</button>
+                            <button class="btn-sm btn-danger reject-btn" data-id="${b.id}">Descartar</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+
+        html += `</tbody></table>`;
+        body.innerHTML = html;
+
+        body.querySelectorAll('.accept-direct-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => this.acceptDirectBooking(e.target.dataset.id));
+        });
+        body.querySelectorAll('.edit-approve-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => this.editAndApproveBooking(e.target.dataset.id));
+        });
+        body.querySelectorAll('.reject-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => this.rejectBooking(e.target.dataset.id));
+        });
+    }
+
+    async acceptDirectBooking(id) {
+        try {
+            const response = await fetch(`/api/bookings/${id}/approve`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (response.ok) {
+                this.incomingBookings = this.incomingBookings.filter(b => b.id != id);
+                this.updateNotificationBadge();
+                this.renderIncomingTable();
+                this.refreshPlanner();
+            } else {
+                alert("Error al aprobar la reserva");
+            }
+        } catch (e) {
+            console.error("Error approving booking", e);
+            alert("Error de red al aprobar la reserva");
+        }
+    }
+
+    editAndApproveBooking(id) {
+        const booking = this.incomingBookings.find(b => b.id == id);
+        if (!booking) return;
+
+        this.closeIncomingModal();
+
+        const roomDetails = this.rooms.find(r => r.id === booking.room_id);
+        const eventDetail = {
+            roomId: booking.room_id || '',
+            roomName: roomDetails ? roomDetails.name : '',
+            roomPrice: roomDetails ? roomDetails.price : (booking.total_amount || 0),
+            startDate: booking.start_date || '',
+            endDate: booking.end_date || '',
+            timeSlot: booking.time_slot || 'full-day',
+            clientName: booking.client_name || '',
+            status: 'reserved',
+            bookingId: booking.id,
+            notes: booking.special_requests || booking.notes || '',
+            clientEmail: booking.email || '',
+            clientId: booking.client_id || null,
+            source: booking.source || 'Booking',
+            adults: booking.adults || 1,
+            children: booking.children || 0,
+            babies: booking.babies || 0,
+            bed_configuration: booking.bed_configuration || 'Matrimonial',
+            document_number: booking.document_number || '',
+            nationality: booking.nationality || '',
+            phone: booking.phone || '',
+            companions: booking.companions || [],
+            eta: booking.eta || '',
+            has_parking: booking.has_parking || false,
+            license_plate: booking.license_plate || '',
+            has_pets: booking.has_pets || false,
+            invoice_type: booking.invoice_type || 'B',
+            cuit: booking.cuit || '',
+            business_name: booking.business_name || '',
+            address: booking.address || '',
+            payment_method: booking.payment_method || 'Efectivo',
+            total_amount: booking.total_amount || 0,
+            deposit_amount: booking.deposit_amount || 0
+        };
+
+        let wizard = document.querySelector('booking-wizard');
+        if (!wizard) {
+            wizard = document.createElement('booking-wizard');
+            document.body.appendChild(wizard);
+        }
+        if (typeof wizard.open === 'function') {
+            wizard.open(eventDetail);
+        }
+    }
+
+    async rejectBooking(id) {
+        if (!confirm("¿Está seguro de que desea descartar esta reserva entrante?")) return;
+        try {
+            const response = await fetch(`/api/bookings/${id}/reject`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (response.ok) {
+                this.incomingBookings = this.incomingBookings.filter(b => b.id != id);
+                this.updateNotificationBadge();
+                this.renderIncomingTable();
+            } else {
+                alert("Error al descartar la reserva");
+            }
+        } catch (e) {
+            console.error("Error rejecting booking", e);
+            alert("Error de red al descartar la reserva");
         }
     }
 
