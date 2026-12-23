@@ -174,7 +174,13 @@ router.get('/bookings', async (req, res) => {
     
     const { startDate, endDate } = req.query;
     const queryOptions = {
-        attributes: ['id', 'room_id', 'client_id', 'client_name', 'source_channel', 'start_date', 'end_date', 'status', 'price_per_night', 'email', 'notes', 'time_slot']
+        attributes: [
+            'id', 'room_id', 'client_id', 'client_name', 'source_channel', 'start_date', 'end_date', 'status', 'price_per_night', 'email', 'notes', 'time_slot',
+            'adults', 'children', 'children_ages', 'babies', 'bed_config',
+            'document_number', 'nationality', 'whatsapp', 'companions',
+            'eta', 'parking_requested', 'license_plate', 'pets', 'special_requests',
+            'invoice_type', 'tax_id', 'business_name', 'fiscal_address', 'payment_method', 'total_amount', 'deposit_amount', 'balance_due'
+        ]
     };
 
     if (startDate && endDate) {
