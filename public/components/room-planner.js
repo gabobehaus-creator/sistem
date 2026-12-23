@@ -190,8 +190,9 @@ class RoomPlanner extends HTMLElement {
         this.renderView();
         
         // Ensure wizard exists in DOM
-        if (!document.querySelector('booking-wizard')) {
-            const wizard = document.createElement('booking-wizard');
+        let wizard = document.querySelector('booking-wizard');
+        if (!wizard) {
+            wizard = document.createElement('booking-wizard');
             document.body.appendChild(wizard);
         }
 
@@ -597,9 +598,15 @@ class RoomPlanner extends HTMLElement {
             deposit_amount: existingBooking ? existingBooking.deposit_amount : 0
         };
 
-        const wizard = document.querySelector('booking-wizard');
-        if (wizard) {
+        let wizard = document.querySelector('booking-wizard');
+        if (!wizard) {
+            wizard = document.createElement('booking-wizard');
+            document.body.appendChild(wizard);
+        }
+        if (typeof wizard.open === 'function') {
             wizard.open(eventDetail);
+        } else {
+            console.error("booking-wizard open method not found");
         }
     }
 

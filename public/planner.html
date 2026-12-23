@@ -8,10 +8,10 @@
     <!-- Cargamos los componentes necesarios -->
     <script src="components/dashboard-menu.js" defer></script>
     <script src="components/room-planner.js" defer></script>
-    <script src="components/booking-modal.js" defer></script>
     <script src="components/bed-icon.js" defer></script>
     <script src="/components/booking-details-form.js" defer></script>
     <script src="/components/billing-consumption-panel.js" defer></script>
+    <script src="/components/booking-wizard.js" type="module" defer></script>
 </head>
 <body>
     <div class="app-container">
@@ -24,7 +24,7 @@
             <room-planner></room-planner>
         </main>
     </div>
-     <!-- Añadimos el modal aquí, fuera del main-content para que flote bien -->
-    <booking-modal></booking-modal> 
+     <!-- Añadimos el wizard aquí, fuera del main-content para que flote bien -->
+    <booking-wizard></booking-wizard> 
 </body>
 </html>

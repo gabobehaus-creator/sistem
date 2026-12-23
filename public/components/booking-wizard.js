@@ -209,6 +209,45 @@ class BookingWizard extends HTMLElement {
         this.renderStep();
     }
 
+    open(detail) {
+        if (detail) {
+            this.bookingData = {
+                id: detail.bookingId || null,
+                source: detail.source || 'Directo',
+                room_id: detail.roomId || '',
+                start_date: detail.startDate || '',
+                end_date: detail.endDate || '',
+                time_slot: detail.timeSlot || 'full-day',
+                adults: detail.adults || 1,
+                children: detail.children || 0,
+                children_ages: detail.children_ages || [],
+                babies: detail.babies || 0,
+                bed_configuration: detail.bed_configuration || 'Matrimonial',
+                client_name: detail.clientName || '',
+                document_number: detail.document_number || '',
+                nationality: detail.nationality || '',
+                phone: detail.phone || '',
+                email: detail.clientEmail || '',
+                companions: detail.companions || [],
+                eta: detail.eta || '',
+                has_parking: detail.has_parking || false,
+                license_plate: detail.license_plate || '',
+                has_pets: detail.has_pets || false,
+                special_requests: detail.notes || '',
+                invoice_type: detail.invoice_type || 'B',
+                cuit: detail.cuit || '',
+                business_name: detail.business_name || '',
+                address: detail.address || '',
+                payment_method: detail.payment_method || 'Efectivo',
+                total_amount: detail.total_amount || (detail.roomPrice ? detail.roomPrice : 0),
+                deposit_amount: detail.deposit_amount || 0
+            };
+        }
+        this.step = 1;
+        this.style.display = 'flex';
+        this.renderStep();
+    }
+
     async fetchRooms() {
         try {
             const res = await fetch('/api/rooms');
