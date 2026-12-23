@@ -420,53 +420,63 @@ class RoomPlanner extends HTMLElement {
             const actualBookingStart = this.getBookingActualStartDateTime(booking);
             const actualBookingEnd = this.getBookingActualEndDateTime(booking);
 
-            for (let i = 1; i <= this.daysInMonth; i++) {
-                const dateString = `${this.currentYear}-${String(this.currentMonthIndex + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
-                
-                ['morning', 'afternoon'].forEach(timeSlot => {
-                    const slotStart = this.getSlotStartDateTime(dateString, timeSlot);
+            const monthStart = new Date(Date.UTC(this.currentYear, this.currentMonthIndex, 1, 0, 0, 0));
+            const monthEnd = new Date(Date.UTC(this.currentYear, this.currentMonthIndex + 1, 1, 0, 0, 0));
 
-                    // Check if the current slot is the *start* of this booking's presence in the planner.
-                    if (actualBookingStart <= slotStart && actualBookingStart < actualBookingEnd && slotStart.getMonth() === this.currentMonthIndex) {
-                        // Find the corresponding cell element
-                        const cellSelector = `[data-room-id="${roomId}"][data-day="${i}"][data-time-slot="${timeSlot}"]`;
-                        const cell = grid.querySelector(cellSelector);
+            // Check if booking overlaps with the current month view
+            if (actualBookingStart < monthEnd && actualBookingEnd > monthStart) {
+                // Determine the first slot to render this booking in this month's grid
+                let renderDay = 1;
+                let renderTimeSlot = 'morning';
 
-                        if (cell && !renderedBookings.has(booking.id)) { // Render only once per booking
-                            const spanInSlots = this.getBookingSpanInSlots(booking, i, timeSlot);
-                            if (spanInSlots > 0) {
-                                cell.classList.remove('status-liberated');
-                                cell.classList.add(`status-${booking.status}`);
-                                // Check if the current day is a weekend for removing weekend-cell class from occupied cells
-                                const currentDateForCheck = new Date(this.currentYear, this.currentMonthIndex, i);
-                                if((currentDateForCheck.getDay() === 0 || currentDateForCheck.getDay() === 6) && booking.status !== 'liberated') { 
-                                    cell.classList.remove('weekend-cell'); 
-                                }
-                                cell.textContent = `${booking.client_name.split(' ')[0]} (${booking.time_slot.charAt(0).toUpperCase()})`;
-                                cell.dataset.bookingId = booking.id;
-                                cell.style.gridColumn = `span ${spanInSlots}`;
-                                cell.classList.add('booking-merged');
-                                renderedBookings.add(booking.id); // Mark as rendered
+                if (actualBookingStart >= monthStart) {
+                    // Starts during this month, find its exact start day and slot
+                    const startYear = actualBookingStart.getUTCFullYear();
+                    const startMonth = actualBookingStart.getUTCMonth();
+                    if (startYear === this.currentYear && startMonth === this.currentMonthIndex) {
+                        renderDay = actualBookingStart.getUTCDate();
+                        const hours = actualBookingStart.getUTCHours();
+                        renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
+                    }
+                }
 
-                                // Remove covered cells from the DOM so grid columns stay perfectly aligned
-                                let removeDay = i;
-                                let removeSlot = timeSlot;
-                                for (let s = 1; s < spanInSlots; s++) {
-                                    if (removeSlot === 'morning') {
-                                        removeSlot = 'afternoon';
-                                    } else {
-                                        removeSlot = 'morning';
-                                        removeDay++;
-                                    }
-                                    const cellToRemove = grid.querySelector(`[data-room-id="${roomId}"][data-day="${removeDay}"][data-time-slot="${removeSlot}"]`);
-                                    if (cellToRemove) {
-                                        cellToRemove.remove();
-                                    }
-                                }
+                const dateString = `${this.currentYear}-${String(this.currentMonthIndex + 1).padStart(2, '0')}-${String(renderDay).padStart(2, '0')}`;
+                const cellSelector = `[data-room-id="${roomId}"][data-day="${renderDay}"][data-time-slot="${renderTimeSlot}"]`;
+                const cell = grid.querySelector(cellSelector);
+
+                if (cell && !renderedBookings.has(booking.id)) {
+                    // Calculate span starting from renderDay/renderTimeSlot, but clipped to the current month view if needed,
+                    // or use getBookingSpanInSlots.
+                    const spanInSlots = this.getBookingSpanInSlots(booking, renderDay, renderTimeSlot);
+                    if (spanInSlots > 0) {
+                        cell.classList.remove('status-liberated');
+                        cell.classList.add(`status-${booking.status}`);
+                        const currentDateForCheck = new Date(this.currentYear, this.currentMonthIndex, renderDay);
+                        if ((currentDateForCheck.getDay() === 0 || currentDateForCheck.getDay() === 6) && booking.status !== 'liberated') {
+                            cell.classList.remove('weekend-cell');
+                        }
+                        cell.textContent = `${booking.client_name ? booking.client_name.split(' ')[0] : 'Reserva'} (${booking.time_slot ? booking.time_slot.charAt(0).toUpperCase() : 'F'})`;
+                        cell.dataset.bookingId = booking.id;
+                        cell.style.gridColumn = `span ${spanInSlots}`;
+                        cell.classList.add('booking-merged');
+                        renderedBookings.add(booking.id);
+
+                        let removeDay = renderDay;
+                        let removeSlot = renderTimeSlot;
+                        for (let s = 1; s < spanInSlots; s++) {
+                            if (removeSlot === 'morning') {
+                                removeSlot = 'afternoon';
+                            } else {
+                                removeSlot = 'morning';
+                                removeDay++;
+                            }
+                            const cellToRemove = grid.querySelector(`[data-room-id="${roomId}"][data-day="${removeDay}"][data-time-slot="${removeSlot}"]`);
+                            if (cellToRemove) {
+                                cellToRemove.remove();
                             }
                         }
                     }
-                });
+                }
             }
         });
     }
