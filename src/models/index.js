@@ -42,7 +42,33 @@ const Booking = sequelize.define('Booking', {
         validate: {
             isIn: [['full-day', 'morning', 'afternoon']] // Valores permitidos
         }
-    }
+    },
+    // Ocupación
+    adults: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+    children: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    children_ages: { type: DataTypes.TEXT, allowNull: true },
+    babies: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    bed_config: { type: DataTypes.TEXT, allowNull: true },
+    // Titular y Acompañantes
+    document_number: { type: DataTypes.TEXT, allowNull: true },
+    nationality: { type: DataTypes.TEXT, allowNull: true },
+    whatsapp: { type: DataTypes.TEXT, allowNull: true },
+    companions: { type: DataTypes.TEXT, allowNull: true },
+    // Extras
+    eta: { type: DataTypes.TEXT, allowNull: true },
+    parking_requested: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    license_plate: { type: DataTypes.TEXT, allowNull: true },
+    pets: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    special_requests: { type: DataTypes.TEXT, allowNull: true },
+    // Facturación y Seña
+    invoice_type: { type: DataTypes.TEXT, allowNull: true, defaultValue: 'B' },
+    tax_id: { type: DataTypes.TEXT, allowNull: true },
+    business_name: { type: DataTypes.TEXT, allowNull: true },
+    fiscal_address: { type: DataTypes.TEXT, allowNull: true },
+    payment_method: { type: DataTypes.TEXT, allowNull: true },
+    total_amount: { type: DataTypes.REAL, allowNull: true },
+    deposit_amount: { type: DataTypes.REAL, allowNull: false, defaultValue: 0.0 },
+    balance_due: { type: DataTypes.REAL, allowNull: false, defaultValue: 0.0 }
 
 }, { tableName: 'bookings', timestamps: false });
 

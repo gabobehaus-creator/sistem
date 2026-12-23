@@ -236,7 +236,13 @@ const detectBookingConflicts = async (bookingIdToExclude, room_id, start_date, e
 
 // Endpoint para crear una nueva reserva
 router.post('/bookings', async (req, res) => {
-    const { room_id, client_id, client_name, start_date, end_date, status, email, notes, source_channel, time_slot } = req.body;
+    const { 
+        room_id, client_id, client_name, start_date, end_date, status, email, notes, source_channel, time_slot,
+        adults, children, children_ages, babies, bed_config,
+        document_number, nationality, whatsapp, companions,
+        eta, parking_requested, license_plate, pets, special_requests,
+        invoice_type, tax_id, business_name, fiscal_address, payment_method, total_amount, deposit_amount, balance_due
+    } = req.body;
 
     if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
         return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
@@ -267,7 +273,29 @@ router.post('/bookings', async (req, res) => {
             price_per_night,
             email,
             notes,
-            time_slot // Añadimos el nuevo campo
+            time_slot,
+            adults,
+            children,
+            children_ages,
+            babies,
+            bed_config,
+            document_number,
+            nationality,
+            whatsapp,
+            companions: typeof companions === 'object' ? JSON.stringify(companions) : companions,
+            eta,
+            parking_requested,
+            license_plate,
+            pets,
+            special_requests,
+            invoice_type,
+            tax_id,
+            business_name,
+            fiscal_address,
+            payment_method,
+            total_amount,
+            deposit_amount,
+            balance_due
         });
         /*    await sendBookingConfirmation(email, {
                client_name,
@@ -317,7 +345,13 @@ router.put('/bookings/:id/cobrar', async (req, res) => {
 // Endpoint para ACTUALIZAR una reserva existente
 router.put('/bookings/:id', async (req, res) => {
     const { id } = req.params;
-    const { room_id, client_name, start_date, end_date, status, price_per_night, notes, source_channel, time_slot } = req.body; // Incluimos time_slot
+    const { 
+        room_id, client_name, start_date, end_date, status, price_per_night, notes, source_channel, time_slot,
+        adults, children, children_ages, babies, bed_config,
+        document_number, nationality, whatsapp, companions,
+        eta, parking_requested, license_plate, pets, special_requests,
+        invoice_type, tax_id, business_name, fiscal_address, payment_method, total_amount, deposit_amount, balance_due
+    } = req.body;
 
     if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
         return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
@@ -332,7 +366,41 @@ router.put('/bookings/:id', async (req, res) => {
         }
 
         const [updatedRowsCount] = await Booking.update(
-            { room_id, client_id: req.body.client_id || null, client_name, start_date, end_date, status, price_per_night, notes, source_channel, email: req.body.email, time_slot },
+            { 
+                room_id, 
+                client_id: req.body.client_id || null, 
+                client_name, 
+                start_date, 
+                end_date, 
+                status, 
+                price_per_night, 
+                notes, 
+                source_channel, 
+                email: req.body.email, 
+                time_slot,
+                adults,
+                children,
+                children_ages,
+                babies,
+                bed_config,
+                document_number,
+                nationality,
+                whatsapp,
+                companions: typeof companions === 'object' ? JSON.stringify(companions) : companions,
+                eta,
+                parking_requested,
+                license_plate,
+                pets,
+                special_requests,
+                invoice_type,
+                tax_id,
+                business_name,
+                fiscal_address,
+                payment_method,
+                total_amount,
+                deposit_amount,
+                balance_due
+            },
             { where: { id: id } }
         );
 
