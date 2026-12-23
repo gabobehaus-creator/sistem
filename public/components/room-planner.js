@@ -194,7 +194,8 @@ class RoomPlanner extends HTMLElement {
             if (roomsRes.status === 401 || bookingsRes.status === 401) { window.location.href = '/'; return; }
             const roomsData = await roomsRes.json();
             const bookingsData = await bookingsRes.json();
-            this.rooms = roomsData.data; this.bookings = bookingsData.data;
+            this.rooms = roomsData.data || roomsData; 
+            this.bookings = Array.isArray(bookingsData) ? bookingsData : (bookingsData.data || []);
         } catch (error) {
             console.error("Error en fetchData:", error);
         }
