@@ -4,7 +4,8 @@ class RoomPlanner extends HTMLElement {
         const shadow = this.attachShadow({ mode: 'open' });
         
         this.rooms = []; this.bookings = []; this.today = new Date();
-        this.currentViewDate = new Date(this.today.getFullYear(), this.today.getMonth(), 1);
+        this.viewMode = 'week';
+        this.currentViewDate = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
         this.monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
         this.daysInMonth = 0; this.currentYear = 0; this.currentMonthIndex = 0; this.startDate = null;
 
@@ -137,12 +138,22 @@ class RoomPlanner extends HTMLElement {
             .month-title { font-size: 1.1em; color: #1a202c; }
             .nav-button { background: #0056b3; color: white; border: none; padding: 6px 14px; cursor: pointer; border-radius: 4px; font-weight: 600; transition: background 0.2s; }
             .nav-button:hover { background: #004494; }
+            .view-selector { display: flex; gap: 6px; align-items: center; }
+            .view-button { background: #e2e8f0; color: #4a5568; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight: 600; transition: background 0.2s; }
+            .view-button:hover { background: #cbd5e0; }
+            .view-button.active { background: #0056b3; color: white; }
             </style>
 
             <div class="month-selector">
-                <button class="nav-button" id="prevMonth">&lt; Anterior</button>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button class="nav-button" id="prevMonth">&lt; Anterior</button>
+                    <button class="nav-button" id="nextMonth">Siguiente &gt;</button>
+                </div>
                 <span id="currentMonthDisplay" class="month-title">Mes Actual</span>
-                <button class="nav-button" id="nextMonth">Siguiente &gt;</button>
+                <div class="view-selector">
+                    <button class="view-button active" id="btnWeek">Semana</button>
+                    <button class="view-button" id="btnMonth">Mes</button>
+                </div>
             </div>
 
             <div class="legend">
@@ -182,18 +193,45 @@ class RoomPlanner extends HTMLElement {
         document.addEventListener('booking-saved', () => this.refreshPlanner());
         this.shadowRoot.getElementById('prevMonth').addEventListener('click', () => this.navigateMonth(-1));
         this.shadowRoot.getElementById('nextMonth').addEventListener('click', () => this.navigateMonth(1));
+        this.shadowRoot.getElementById('btnWeek').addEventListener('click', () => this.switchViewMode('week'));
+        this.shadowRoot.getElementById('btnMonth').addEventListener('click', () => this.switchViewMode('month'));
         // Add event listener for room header clicks
         this.shadowRoot.getElementById('plannerGrid').addEventListener('click', (event) => this.handleRoomHeaderClick(event));
     }
 
-    async fetchData() {
-        try {
+    switchViewMode(mode) {
+        this.viewMode = mode;
+        this.shadowRoot.getElementById('btnWeek').classList.toggle('active', mode === 'week');
+        this.shadowRoot.getElementById('btnMonth').classList.toggle('active', mode === 'month');
+        this.refreshPlanner();
+    }
+
+    _getPeriodRange() {
+        if (this.viewMode === 'week') {
+            const d = new Date(this.currentViewDate);
+            const dayOfWeek = d.getDay();
+            const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+            const monday = new Date(d);
+            monday.setDate(d.getDate() + diffToMonday);
+            
+            const sunday = new Date(monday);
+            sunday.setDate(monday.getDate() + 6);
+
+            const formatDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            return { startDate: formatDate(monday), endDate: formatDate(sunday), startObj: monday, endObj: sunday };
+        } else {
             const year = this.currentViewDate.getFullYear();
             const month = this.currentViewDate.getMonth();
             const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`;
             const lastDay = new Date(year, month + 1, 0).getDate();
             const endDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+            return { startDate, endDate, startObj: new Date(year, month, 1), endObj: new Date(year, month, lastDay) };
+        }
+    }
 
+    async fetchData() {
+        try {
+            const { startDate, endDate } = this._getPeriodRange();
             const [roomsRes, bookingsRes] = await Promise.all([
                 fetch('/api/rooms'), fetch(`/api/bookings?startDate=${startDate}&endDate=${endDate}`)
             ]);
@@ -212,16 +250,25 @@ class RoomPlanner extends HTMLElement {
     }
 
     navigateMonth(offset) {
-        this.currentViewDate.setMonth(this.currentViewDate.getMonth() + offset);
+        if (this.viewMode === 'week') {
+            this.currentViewDate.setDate(this.currentViewDate.getDate() + (offset * 7));
+        } else {
+            this.currentViewDate.setMonth(this.currentViewDate.getMonth() + offset);
+        }
         this.refreshPlanner();
     }
 
     renderView() {
-        this.currentYear = this.currentViewDate.getFullYear();
-        this.currentMonthIndex = this.currentViewDate.getMonth();
-        this.daysInMonth = new Date(this.currentYear, this.currentMonthIndex + 1, 0).getDate();
-        this.startDate = new Date(this.currentYear, this.currentMonthIndex, 1);
-        this.shadowRoot.getElementById('currentMonthDisplay').textContent = `${this.monthNames[this.currentMonthIndex]} ${this.currentYear}`;
+        const { startObj, endObj } = this._getPeriodRange();
+        if (this.viewMode === 'week') {
+            const startStr = `${startObj.getDate()} ${this.monthNames[startObj.getMonth()].substring(0, 3)}`;
+            const endStr = `${endObj.getDate()} ${this.monthNames[endObj.getMonth()].substring(0, 3)} ${endObj.getFullYear()}`;
+            this.shadowRoot.getElementById('currentMonthDisplay').textContent = `${startStr} - ${endStr}`;
+        } else {
+            this.currentYear = this.currentViewDate.getFullYear();
+            this.currentMonthIndex = this.currentViewDate.getMonth();
+            this.shadowRoot.getElementById('currentMonthDisplay').textContent = `${this.monthNames[this.currentMonthIndex]} ${this.currentYear}`;
+        }
         this.renderGrid();
     }
 
@@ -285,31 +332,34 @@ class RoomPlanner extends HTMLElement {
         });
     }
 
-    // Calcula cuántos slots ocupa una reserva a partir de un slot dado, limitado al mes actual
-    getBookingSpanInSlots(booking, currentDay, initialTimeSlot) {
+    // Calcula cuántos slots ocupa una reserva a partir de un slot dado, limitado al período visible
+    getBookingSpanInSlots(booking, currentDayObj, initialTimeSlot) {
         const actualBookingStart = this.getBookingActualStartDateTime(booking);
         const actualBookingEnd = this.getBookingActualEndDateTime(booking);
 
         let span = 0;
-        let day = currentDay;
+        let curr = new Date(currentDayObj);
         let timeSlot = initialTimeSlot;
 
-        while (day <= this.daysInMonth) {
-            const dateString = `${this.currentYear}-${String(this.currentMonthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const { endObj } = this._getPeriodRange();
+        const limitDate = new Date(endObj);
+        limitDate.setDate(limitDate.getDate() + 1);
+
+        while (curr <= limitDate) {
+            const dateString = `${curr.getFullYear()}-${String(curr.getMonth() + 1).padStart(2, '0')}-${String(curr.getDate()).padStart(2, '0')}`;
             const slotStart = this.getSlotStartDateTime(dateString, timeSlot);
             const slotEnd = this.getSlotEndDateTime(dateString, timeSlot);
 
             if (actualBookingStart < slotEnd && actualBookingEnd > slotStart) {
                 span++;
-                // Move to the next slot
                 if (timeSlot === 'morning') {
                     timeSlot = 'afternoon';
                 } else {
                     timeSlot = 'morning';
-                    day++; // Move to next day
+                    curr.setDate(curr.getDate() + 1);
                 }
             } else {
-                break; // No more overlap
+                break;
             }
             if (slotStart >= actualBookingEnd) break;
         }
@@ -320,15 +370,20 @@ class RoomPlanner extends HTMLElement {
         const grid = this.shadowRoot.getElementById('plannerGrid');
         grid.innerHTML = '';
 
-        const numDaySlots = this.daysInMonth * 2; // Each day has a morning and an afternoon slot
-        this.shadowRoot.querySelector('.planner-grid').style.gridTemplateColumns = `150px repeat(${numDaySlots}, 40px)`;
-        // Set up 2 grid rows for headers initially
+        const { startObj, endObj } = this._getPeriodRange();
+        const days = [];
+        let curr = new Date(startObj);
+        while (curr <= endObj) {
+            days.push(new Date(curr));
+            curr.setDate(curr.getDate() + 1);
+        }
+
+        const numDaySlots = days.length * 2;
+        const columnWidth = this.viewMode === 'week' ? 'minmax(70px, 1fr)' : '40px';
+        this.shadowRoot.querySelector('.planner-grid').style.gridTemplateColumns = `150px repeat(${numDaySlots}, ${columnWidth})`;
         this.shadowRoot.querySelector('.planner-grid').style.gridTemplateRows = `auto auto repeat(${this.rooms.length}, auto)`;
 
-        let dayOfWeek = new Date(this.currentYear, this.currentMonthIndex, 1).getDay(); // 0 for Sunday, 6 for Saturday
-        const isCurrentMonth = this.currentYear === this.today.getFullYear() && this.currentMonthIndex === this.today.getMonth();
-
-        // 1. Room Header (Top-left, spans 2 header rows)
+        // 1. Room Header
         const roomHeaderCorner = document.createElement('div');
         roomHeaderCorner.classList.add('cell', 'header-cell', 'room-header');
         roomHeaderCorner.style.gridColumn = `1`;
@@ -336,48 +391,44 @@ class RoomPlanner extends HTMLElement {
         roomHeaderCorner.textContent = 'Habitación';
         grid.appendChild(roomHeaderCorner);
 
-        // 2. Day Headers (Row 1) and Time Slot Sub-headers (Row 2)
-        for (let i = 1; i <= this.daysInMonth; i++) {
+        // 2. Day Headers and Time Slot Sub-headers
+        days.forEach((dayObj, index) => {
+            const dayOfWeek = dayObj.getDay();
             const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
-            const isToday = isCurrentMonth && i === this.today.getDate();
-            
-            // Day number header (spans 2 columns, Row 1)
+            const isToday = dayObj.toDateString() === this.today.toDateString();
+            const dayLabel = this.viewMode === 'week' ? `${['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][dayOfWeek]} ${dayObj.getDate()}` : dayObj.getDate();
+
             const dayHeaderCell = document.createElement('div');
             dayHeaderCell.classList.add('cell', 'header-cell');
-            if (isWeekend) { dayHeaderCell.classList.add('weekend-header'); }
-            if (isToday) { dayHeaderCell.classList.add('today-column'); }
-            dayHeaderCell.style.gridColumn = `span 2`; // Spans morning and afternoon slots
+            if (isWeekend) dayHeaderCell.classList.add('weekend-header');
+            if (isToday) dayHeaderCell.classList.add('today-column');
+            dayHeaderCell.style.gridColumn = `span 2`;
             dayHeaderCell.style.gridRow = `1`;
-            dayHeaderCell.textContent = i;
+            dayHeaderCell.textContent = dayLabel;
             grid.appendChild(dayHeaderCell);
 
-            // Morning Sub-header (Row 2)
             const morningSubHeaderCell = document.createElement('div');
             morningSubHeaderCell.classList.add('cell', 'time-slot-sub-header');
-            if (isWeekend) { morningSubHeaderCell.classList.add('weekend-slot-header'); }
-            if (isToday) { morningSubHeaderCell.classList.add('today-column'); }
+            if (isWeekend) morningSubHeaderCell.classList.add('weekend-slot-header');
+            if (isToday) morningSubHeaderCell.classList.add('today-column');
             morningSubHeaderCell.style.gridRow = `2`;
             morningSubHeaderCell.textContent = 'M';
             grid.appendChild(morningSubHeaderCell);
 
-            // Afternoon Sub-header (Row 2)
             const afternoonSubHeaderCell = document.createElement('div');
             afternoonSubHeaderCell.classList.add('cell', 'time-slot-sub-header');
-            if (isWeekend) { afternoonSubHeaderCell.classList.add('weekend-slot-header'); }
-            if (isToday) { afternoonSubHeaderCell.classList.add('today-column'); }
+            if (isWeekend) afternoonSubHeaderCell.classList.add('weekend-slot-header');
+            if (isToday) afternoonSubHeaderCell.classList.add('today-column');
             afternoonSubHeaderCell.style.gridRow = `2`;
             afternoonSubHeaderCell.textContent = 'T';
             grid.appendChild(afternoonSubHeaderCell);
-
-            dayOfWeek = (dayOfWeek + 1) % 7;
-        }
+        });
 
         // 3. Room Rows and Slot Cells
         if (this.rooms && this.rooms.length > 0) {
             this.rooms.forEach((room, roomIndex) => {
-                const roomGridRow = roomIndex + 3; // Grid row starts after 2 header rows
+                const roomGridRow = roomIndex + 3;
 
-                // Room Name Header for this row
                 const roomHeaderCell = document.createElement('div');
                 roomHeaderCell.classList.add('cell', 'room-header', 'clean-status-header', room.clean_status);
                 roomHeaderCell.dataset.roomId = room.id;
@@ -386,97 +437,88 @@ class RoomPlanner extends HTMLElement {
                 roomHeaderCell.textContent = room.name;
                 grid.appendChild(roomHeaderCell);
 
-                for (let i = 1; i <= this.daysInMonth; i++) {
-                    const day = new Date(this.currentYear, this.currentMonthIndex, i);
-                    const isWeekend = (day.getDay() === 0 || day.getDay() === 6);
-                    const isToday = isCurrentMonth && i === this.today.getDate();
-                    
-                    // Morning slot cell
+                days.forEach((dayObj) => {
+                    const isWeekend = (dayObj.getDay() === 0 || dayObj.getDay() === 6);
+                    const isToday = dayObj.toDateString() === this.today.toDateString();
+                    const dateStr = `${dayObj.getFullYear()}-${String(dayObj.getMonth() + 1).padStart(2, '0')}-${String(dayObj.getDate()).padStart(2, '0')}`;
+
                     const morningCell = document.createElement('div');
                     morningCell.classList.add('cell', 'status-liberated', 'morning-slot');
                     morningCell.dataset.roomId = room.id;
-                    morningCell.dataset.day = i;
+                    morningCell.dataset.dateStr = dateStr;
                     morningCell.dataset.timeSlot = 'morning';
                     morningCell.style.gridRow = `${roomGridRow}`;
-                    if (isWeekend) { morningCell.classList.add('weekend-cell'); }
-                    if (isToday) { morningCell.classList.add('today-column'); }
+                    if (isWeekend) morningCell.classList.add('weekend-cell');
+                    if (isToday) morningCell.classList.add('today-column');
                     grid.appendChild(morningCell);
 
-                    // Afternoon slot cell
                     const afternoonCell = document.createElement('div');
                     afternoonCell.classList.add('cell', 'status-liberated', 'afternoon-slot');
                     afternoonCell.dataset.roomId = room.id;
-                    afternoonCell.dataset.day = i;
+                    afternoonCell.dataset.dateStr = dateStr;
                     afternoonCell.dataset.timeSlot = 'afternoon';
                     afternoonCell.style.gridRow = `${roomGridRow}`;
-                    if (isWeekend) { afternoonCell.classList.add('weekend-cell'); }
-                    if (isToday) { afternoonCell.classList.add('today-column'); }
+                    if (isWeekend) afternoonCell.classList.add('weekend-cell');
+                    if (isToday) afternoonCell.classList.add('today-column');
                     grid.appendChild(afternoonCell);
-                }
+                });
             });
         }
 
-        // 4. Overlay bookings onto the grid and remove covered DOM elements
-        const renderedBookings = new Set(); // To track which bookings have been visually rendered with span
+        // 4. Overlay bookings
+        const renderedBookings = new Set();
         this.bookings.forEach(booking => {
             const roomId = booking.room_id;
             const room = this.rooms.find(r => r.id === roomId);
-            if (!room) return; // Skip if room not found
+            if (!room) return;
 
             const actualBookingStart = this.getBookingActualStartDateTime(booking);
             const actualBookingEnd = this.getBookingActualEndDateTime(booking);
 
-            const monthStart = new Date(Date.UTC(this.currentYear, this.currentMonthIndex, 1, 0, 0, 0));
-            const monthEnd = new Date(Date.UTC(this.currentYear, this.currentMonthIndex + 1, 1, 0, 0, 0));
+            const periodStart = new Date(Date.UTC(startObj.getFullYear(), startObj.getMonth(), startObj.getDate(), 0, 0, 0));
+            const periodEnd = new Date(Date.UTC(endObj.getFullYear(), endObj.getMonth(), endObj.getDate() + 1, 0, 0, 0));
 
-            // Check if booking overlaps with the current month view
-            if (actualBookingStart < monthEnd && actualBookingEnd > monthStart) {
-                // Determine the first slot to render this booking in this month's grid
-                let renderDay = 1;
+            if (actualBookingStart < periodEnd && actualBookingEnd > periodStart) {
+                let renderDayObj = new Date(startObj);
                 let renderTimeSlot = 'morning';
 
-                if (actualBookingStart >= monthStart) {
-                    // Starts during this month, find its exact start day and slot
-                    const startYear = actualBookingStart.getUTCFullYear();
-                    const startMonth = actualBookingStart.getUTCMonth();
-                    if (startYear === this.currentYear && startMonth === this.currentMonthIndex) {
-                        renderDay = actualBookingStart.getUTCDate();
-                        const hours = actualBookingStart.getUTCHours();
-                        renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
-                    }
+                if (actualBookingStart >= periodStart) {
+                    renderDayObj = new Date(Date.UTC(actualBookingStart.getUTCFullYear(), actualBookingStart.getUTCMonth(), actualBookingStart.getUTCDate()));
+                    const hours = actualBookingStart.getUTCHours();
+                    renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
                 }
 
-                const dateString = `${this.currentYear}-${String(this.currentMonthIndex + 1).padStart(2, '0')}-${String(renderDay).padStart(2, '0')}`;
-                const cellSelector = `[data-room-id="${roomId}"][data-day="${renderDay}"][data-time-slot="${renderTimeSlot}"]`;
+                const dateStr = `${renderDayObj.getFullYear()}-${String(renderDayObj.getMonth() + 1).padStart(2, '0')}-${String(renderDayObj.getDate()).padStart(2, '0')}`;
+                const cellSelector = `[data-room-id="${roomId}"][data-date-str="${dateStr}"][data-time-slot="${renderTimeSlot}"]`;
                 const cell = grid.querySelector(cellSelector);
 
                 if (cell && !renderedBookings.has(booking.id)) {
-                    // Calculate span starting from renderDay/renderTimeSlot, but clipped to the current month view if needed,
-                    // or use getBookingSpanInSlots.
-                    const spanInSlots = this.getBookingSpanInSlots(booking, renderDay, renderTimeSlot);
+                    const spanInSlots = this.getBookingSpanInSlots(booking, renderDayObj, renderTimeSlot);
                     if (spanInSlots > 0) {
                         cell.classList.remove('status-liberated');
                         cell.classList.add(`status-${booking.status}`);
-                        const currentDateForCheck = new Date(this.currentYear, this.currentMonthIndex, renderDay);
-                        if ((currentDateForCheck.getDay() === 0 || currentDateForCheck.getDay() === 6) && booking.status !== 'liberated') {
+                        if ((renderDayObj.getDay() === 0 || renderDayObj.getDay() === 6) && booking.status !== 'liberated') {
                             cell.classList.remove('weekend-cell');
                         }
-                        cell.textContent = `${booking.client_name ? booking.client_name.split(' ')[0] : 'Reserva'} (${booking.time_slot ? booking.time_slot.charAt(0).toUpperCase() : 'F'})`;
+                        const guestName = booking.client_name ? (this.viewMode === 'week' ? booking.client_name : booking.client_name.split(' ')[0]) : 'Reserva';
+                        const noteText = (this.viewMode === 'week' && booking.notes) ? ` - ${booking.notes}` : '';
+                        cell.textContent = `${guestName}${noteText} (${booking.time_slot ? booking.time_slot.charAt(0).toUpperCase() : 'F'})`;
                         cell.dataset.bookingId = booking.id;
                         cell.style.gridColumn = `span ${spanInSlots}`;
                         cell.classList.add('booking-merged');
                         renderedBookings.add(booking.id);
 
-                        let removeDay = renderDay;
+                        let removeDate = new Date(renderDayObj);
                         let removeSlot = renderTimeSlot;
                         for (let s = 1; s < spanInSlots; s++) {
                             if (removeSlot === 'morning') {
                                 removeSlot = 'afternoon';
                             } else {
                                 removeSlot = 'morning';
-                                removeDay++;
+                                removeDate.setDate(removeDate.getDate() + 1);
                             }
-                            const cellToRemove = grid.querySelector(`[data-room-id="${roomId}"][data-day="${removeDay}"][data-time-slot="${removeSlot}"]`);
+                            const removeDateStr = `${removeDate.getFullYear()}-${String(removeDate.getMonth() + 1).padStart(2, '0')}-${String(removeDate.getDate()).padStart(2, '0')}`;
+                            const cellToRemove = grid.querySelector(`[data-room-id="${roomId}"][data-date-str="${removeDateStr}"][data-time-slot="${removeSlot}"]`);
                             if (cellToRemove) {
                                 cellToRemove.remove();
                             }
@@ -501,10 +543,11 @@ class RoomPlanner extends HTMLElement {
    
     // Lógica de click separada que EMITE UN EVENTO
     handleCellClickLogic(cell) {
-        const day = cell.dataset.day;
+        const dateStr = cell.dataset.dateStr;
         const timeSlot = cell.dataset.timeSlot; // Get the time slot from the clicked cell
-        const clickedDate = new Date(Date.UTC(this.currentYear, this.currentMonthIndex, day));
-        const formattedDate = clickedDate.toISOString().split('T')[0]; // Formato YYYY-MM-DD
+        const [y, m, d] = dateStr.split('-');
+        const clickedDate = new Date(Date.UTC(parseInt(y), parseInt(m) - 1, parseInt(d)));
+        const formattedDate = dateStr; // Formato YYYY-MM-DD
         const roomId = parseInt(cell.dataset.roomId);
         const roomDetails = this.rooms.find(r => r.id === roomId);
 
