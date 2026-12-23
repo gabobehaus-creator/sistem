@@ -143,20 +143,34 @@ router.get('/bookings', async (req, res) => {
                         console.log('Conflicto detectado para calendario:', cal.nombre, 'Fechas:', start_date, 'a', end_date, 'Franja:', time_slot);
                         //return { skipped: true, reason: 'conflict', calendar: cal };
                     }
-                    console.log('Creando reserva para calendario:', cal.nombre, 'Fechas:', start_date, 'a', end_date, room);
-                    const newBooking = await Booking.create({
-                        room_id: room.id,
-                        client_id: cal.client_id || null,
-                        client_name: cal.client_name || 'Reserva sincronizada',
-                        source_channel: cal.source_channel || 'booking',
-                        start_date,
-                        end_date,
-                        status: cal.status || 'reserved',
-                        price_per_night: room.price,
-                        email: cal.email || null,
-                        notes: cal.notes || null,
-                        time_slot: time_slot // Añadimos el nuevo campo
+
+                    // Verificar si ya existe una reserva con el mismo identificador o detalles idénticos para evitar duplicar 'pending_sync' o 'rejected'
+                    const existingBooking = await Booking.findOne({
+                        where: {
+                            room_id: room.id,
+                            start_date,
+                            end_date,
+                            client_name: cal.client_name || 'Reserva sincronizada',
+                            source_channel: cal.source_channel || 'booking'
+                        }
                     });
+
+                    if (!existingBooking) {
+                        console.log('Creando reserva pendiente de aprobación para calendario:', cal.nombre, 'Fechas:', start_date, 'a', end_date, room);
+                        await Booking.create({
+                            room_id: room.id,
+                            client_id: cal.client_id || null,
+                            client_name: cal.client_name || 'Reserva sincronizada',
+                            source_channel: cal.source_channel || 'booking',
+                            start_date,
+                            end_date,
+                            status: 'pending_sync',
+                            price_per_night: room.price,
+                            email: cal.email || null,
+                            notes: cal.notes || null,
+                            time_slot: time_slot
+                        });
+                    }
                 }
             }
             console.log('creada');
@@ -187,10 +201,14 @@ router.get('/bookings', async (req, res) => {
         queryOptions.where = {
             [Op.and]: [
                 { start_date: { [Op.lte]: endDate } },
-                { end_date: { [Op.gte]: startDate } }
+                { end_date: { [Op.gte]: startDate } },
+                { status: { [Op.ne]: 'pending_sync' } }
             ]
         };
     } else {
+        queryOptions.where = {
+            status: { [Op.ne]: 'pending_sync' }
+        };
         queryOptions.limit = parseInt(req.query.limit, 10) || 50;
         queryOptions.offset = parseInt(req.query.offset, 10) || 0;
     }
@@ -421,6 +439,90 @@ router.put('/bookings/:id', async (req, res) => {
     }
 });
 
+
+// Endpoints de Bandeja de Notificaciones y Aprobación
+router.get('/bookings/incoming', async (req, res) => {
+    try {
+        const pendingBookings = await Booking.findAll({
+            where: { status: 'pending_sync' },
+            order: [['createdAt', 'DESC']]
+        });
+        res.json({
+            message: "success",
+            data: pendingBookings
+        });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+router.put('/bookings/:id/approve', async (req, res) => {
+    const { id } = req.params;
+    const { room_id, start_date, end_date, notes, time_slot } = req.body;
+
+    try {
+        const booking = await Booking.findByPk(id);
+        if (!booking) {
+            return res.status(404).json({ error: "Reserva entrante no encontrada." });
+        }
+
+        const targetRoomId = room_id || booking.room_id;
+        const targetStartDate = start_date || booking.start_date;
+        const targetEndDate = end_date || booking.end_date;
+        const targetTimeSlot = time_slot || booking.time_slot;
+
+        // Comprobar conflictos antes de aprobar
+        const hasConflict = await detectBookingConflicts(id, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot);
+        if (hasConflict) {
+            return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
+        }
+
+        const room = await Room.findOne({ where: { id: targetRoomId }, attributes: ['price'] });
+        const price_per_night = room ? room.price : booking.price_per_night;
+
+        await booking.update({
+            room_id: targetRoomId,
+            start_date: targetStartDate,
+            end_date: targetEndDate,
+            notes: notes !== undefined ? notes : booking.notes,
+            time_slot: targetTimeSlot,
+            status: 'reserved',
+            price_per_night
+        });
+
+        res.status(200).json({
+            message: "Reserva aprobada exitosamente y movida al planner.",
+            data: booking
+        });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+router.delete('/bookings/:id/reject', async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        const booking = await Booking.findByPk(id);
+        if (!booking) {
+            return res.status(404).json({ error: "Reserva no encontrada." });
+        }
+
+        if (booking.status === 'pending_sync') {
+            await booking.update({ status: 'rejected' });
+            return res.status(200).json({ message: "Reserva rechazada/descartada exitosamente." });
+        }
+
+        const deletedRows = await Booking.destroy({ where: { id } });
+        if (deletedRows > 0) {
+            res.json({ message: "Reserva eliminada exitosamente.", changes: deletedRows });
+        } else {
+            res.status(404).json({ error: "Reserva no encontrada para eliminar." });
+        }
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
 
 router.delete('/bookings/:id', async (req, res) => {
     const { id } = req.params;
