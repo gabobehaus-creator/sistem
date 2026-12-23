@@ -172,7 +172,14 @@ router.get('/bookings', async (req, res) => {
         
     }
     
-    const bookings = await Booking.findAll();
+    const limit = parseInt(req.query.limit, 10) || 50;
+    const offset = parseInt(req.query.offset, 10) || 0;
+
+    const bookings = await Booking.findAll({
+        attributes: ['id', 'room_id', 'client_id', 'client_name', 'source_channel', 'start_date', 'end_date', 'status', 'price_per_night', 'email', 'notes', 'time_slot'],
+        limit,
+        offset
+    });
 
     res.json({
         message: "success",
@@ -330,26 +337,6 @@ router.put('/bookings/:id', async (req, res) => {
     }
 });
 
-// Endpoint para obtener todas las reservas (MODIFICADO para incluir datos del Cliente si existe)
-// Endpoint para obtener todas las reservas (MODIFICADO para incluir datos del Cliente si existe)
-router.get('/bookings', async (req, res) => {
-    try {
-        const bookings = await Booking.findAll({
-            // required: false significa que hará un LEFT OUTER JOIN, permitiendo nulos
-            include: [{
-                model: Client,
-                attributes: ['id', 'name', 'cuit_cuil', 'invoice_type'],
-                required: false
-            }]
-        });
-        res.json({
-            message: "success",
-            data: bookings
-        });
-    } catch (err) {
-        res.status(400).json({ "error": err.message });
-    }
-});
 
 router.delete('/bookings/:id', async (req, res) => {
     const { id } = req.params;
