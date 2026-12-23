@@ -188,8 +188,14 @@ class RoomPlanner extends HTMLElement {
 
     async fetchData() {
         try {
+            const year = this.currentViewDate.getFullYear();
+            const month = this.currentViewDate.getMonth();
+            const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+            const lastDay = new Date(year, month + 1, 0).getDate();
+            const endDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
             const [roomsRes, bookingsRes] = await Promise.all([
-                fetch('/api/rooms'), fetch('/api/bookings')
+                fetch('/api/rooms'), fetch(`/api/bookings?startDate=${startDate}&endDate=${endDate}`)
             ]);
             if (roomsRes.status === 401 || bookingsRes.status === 401) { window.location.href = '/'; return; }
             const roomsData = await roomsRes.json();
@@ -207,7 +213,7 @@ class RoomPlanner extends HTMLElement {
 
     navigateMonth(offset) {
         this.currentViewDate.setMonth(this.currentViewDate.getMonth() + offset);
-        this.renderView();
+        this.refreshPlanner();
     }
 
     renderView() {
