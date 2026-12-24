@@ -1,3 +1,19 @@
+const express = require('express');
+const router = express.Router();
+const { Room: Rooms, Booking: Bookings, Client: Clients, sequelize } = require('../models');
+const { QueryTypes } = require('sequelize');
+const { GoogleGenAI } = require('@google/genai');
+
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+async function generateSqlFromPrompt(prompt) {
+    const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt,
+    });
+    return response.text;
+}
+
 router.post('/generate', async (req, res) => {
     try {
         const { prompt } = req.body;
@@ -116,3 +132,5 @@ Only output a valid SELECT statement fixing the error.`;
         return res.status(500).json({ ok: false, error: error.message, failedSql: lastExecutedSql });
     }
 });
+
+module.exports = router;
