@@ -253,6 +253,9 @@ class RoomPlanner extends HTMLElement {
                     <button class="notification-btn" id="notificationBtn">
                         🔔 Reservas OTA <span class="notification-badge" id="notificationBadge">0</span>
                     </button>
+                    <button class="nav-button" id="aiReportsBtn" style="background: #2b6cb0;">
+                        📊 Reportes IA
+                    </button>
                 </div>
                 <span id="currentMonthDisplay" class="month-title">Mes Actual</span>
                 <div class="view-selector">
@@ -294,11 +297,17 @@ class RoomPlanner extends HTMLElement {
         await this.fetchData(); 
         this.renderView();
         
-        // Ensure wizard exists in DOM
+        // Ensure wizard and ai-reports exist in DOM
         let wizard = document.querySelector('booking-wizard');
         if (!wizard) {
             wizard = document.createElement('booking-wizard');
             document.body.appendChild(wizard);
+        }
+
+        let aiReports = document.querySelector('ai-reports');
+        if (!aiReports) {
+            aiReports = document.createElement('ai-reports');
+            document.body.appendChild(aiReports);
         }
 
         // Usamos delegación de eventos en el contenedor principal
@@ -313,6 +322,12 @@ class RoomPlanner extends HTMLElement {
 
         this.shadowRoot.getElementById('notificationBtn').addEventListener('click', () => this.openIncomingModal());
         this.shadowRoot.getElementById('closeIncomingModal').addEventListener('click', () => this.closeIncomingModal());
+        this.shadowRoot.getElementById('aiReportsBtn').addEventListener('click', () => {
+            const aiReports = document.querySelector('ai-reports');
+            if (aiReports && typeof aiReports.open === 'function') {
+                aiReports.open();
+            }
+        });
     }
 
     switchViewMode(mode) {
