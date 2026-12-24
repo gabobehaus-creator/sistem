@@ -11,6 +11,7 @@ const seedDatabase = require('./src/utils/seeder'); // Importamos el seeder
 const { authenticateMiddleware, handleLogin, handleLogout } = require('./src/auth'); 
 const apiRoutes = require('./src/routes/api'); 
 const chatbotRoutes = require('./src/routes/chatbot');
+const reportsRoutes = require('./src/routes/reports');
 
 app.use(express.json());
 app.use(cookieParser());
@@ -63,6 +64,7 @@ app.get('/attendance-report.html', authenticateMiddleware, (req, res) => {
 // ----------------------------------------
 app.use('/api', apiRoutes);
 app.use('/api/chatbot', authenticateMiddleware, chatbotRoutes);
+app.use('/api/reports', authenticateMiddleware, reportsRoutes);
 
 
 // --- Iniciar DB y Servidor ---

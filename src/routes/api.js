@@ -1273,43 +1273,6 @@ router.delete('/users/:id', authorizeRoles(['admin', 'supervisor']), async (req,
     }
 });
 
-// --- Endpoints de Reportes IA delegados o unificados en reports.js ---
-
-router.post('/reports/export-excel', async (req, res) => {
-    const { title, columns, rows } = req.body;
-    if (!columns || !rows) {
-        return res.status(400).json({ error: "Faltan columnas o filas para exportar." });
-    }
-
-    try {
-        const workbook = new ExcelJS.Workbook();
-        const sheetName = title ? title.substring(0, 30) : 'Reporte';
-        const worksheet = workbook.addWorksheet(sheetName);
-
-        worksheet.columns = columns.map(col => ({
-            header: col,
-            key: col,
-            width: Math.max(col.length + 5, 15)
-        }));
-
-        worksheet.getRow(1).font = { bold: true };
-
-        rows.forEach(row => {
-            worksheet.addRow(row);
-        });
-
-        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', `attachment; filename=reporte.xlsx`);
-
-        await workbook.xlsx.write(res);
-        res.end();
-
-    } catch (err) {
-        console.error("Error exporting excel:", err);
-        res.status(500).json({ error: err.message });
-    }
-});
-
 // --- Endpoints de Productos del Minibar ---
 
 // Obtener todos los productos del minibar
