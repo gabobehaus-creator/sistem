@@ -1332,13 +1332,14 @@ RULES:
             return res.status(400).json({ ok: false, error: "Estructura de respuesta de IA incompleta." });
         }
 
-        const cleanSql = sql.trim();
+        const cleanSql = sql.replace(/```sql|```/gi, '').trim().replace(/;+\s*$/, '');
         const upperSql = cleanSql.toUpperCase();
         
         if (!upperSql.startsWith('SELECT')) {
             return res.status(400).json({ ok: false, error: "Consulta rechazada: debe comenzar con SELECT." });
         }
         if (cleanSql.includes(';')) {
+            console.warn('SQL rechazado:', cleanSql);
             return res.status(400).json({ ok: false, error: "Consulta rechazada: contiene punto y coma." });
         }
 
