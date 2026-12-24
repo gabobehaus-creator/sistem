@@ -253,9 +253,7 @@ class RoomPlanner extends HTMLElement {
                     <button class="notification-btn" id="notificationBtn">
                         🔔 Reservas OTA <span class="notification-badge" id="notificationBadge">0</span>
                     </button>
-                    <button class="nav-button" id="aiReportsBtn" style="background: #2b6cb0;">
-                        📊 Reportes IA
-                    </button>
+                   
                 </div>
                 <span id="currentMonthDisplay" class="month-title">Mes Actual</span>
                 <div class="view-selector">
