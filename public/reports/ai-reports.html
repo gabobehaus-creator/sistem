@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reportes Inteligentes IA</title>
+    <link rel="stylesheet" href="../styles.css">
+    <script src="../components/dashboard-menu.js" defer></script>
+    <script src="../components/ai-reports.js" defer></script>
+</head>
+<body>
+    <div class="app-container">
+        <dashboard-menu></dashboard-menu>
+        <main class="main-content">
+            <header>
+                <h1>Reportes Inteligentes IA</h1>
+            </header>
+            <ai-reports></ai-reports>
+        </main>
+    </div>
+    <script>
+        // Open the modal automatically since the user navigated directly to the page via menu
+        window.addEventListener('DOMContentLoaded', () => {
+            const aiReportsComponent = document.querySelector('ai-reports');
+            if (aiReportsComponent) {
+                aiReportsComponent.open();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -39,6 +39,7 @@ class DashboardMenu extends HTMLElement {
             { 
                 label: 'Reportes', icon: 'reports', roles: ['admin', 'supervisor'], 
                 submenu: [
+                    { href: '/reports/ai-reports.html', label: 'Reportes con IA', roles: ['admin', 'supervisor'] },
                     { href: '/attendance-reports.html', label: 'Reportes de Asistencia', roles: ['admin'] },
                     { href: '/reports.html', label: 'Ocupación', roles: ['admin', 'supervisor'] },
                     { href: '/reports/profit-montly.html', label: 'Rentabilidad', roles: ['admin', 'supervisor'] },
