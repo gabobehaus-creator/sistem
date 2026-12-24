@@ -18,7 +18,8 @@ router.post('/generate', async (req, res) => {
             }
         }
 
-        const helperRules = `Rules for PostgreSQL SQL generation:
+        const helperRules = `Current date: ${new Date().toISOString().split('T')[0]} (today is December 2026).
+Rules for PostgreSQL SQL generation:
 1. Enclose all table and column names in double quotes (e.g., "Bookings", "Rooms", "start_date", "end_date") to respect PostgreSQL casing.
 2. Difference between DATE/TIMESTAMP dates: The result of subtracting two DATE expressions in PostgreSQL is already an INTEGER. STRICTLY use date subtractions directly. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
 3. Example for monthly nights: (LEAST(end_date::date, '2026-12-31'::date) - GREATEST(start_date::date, '2026-12-01'::date))
