@@ -1319,7 +1319,7 @@ RULES:
             }
         });
 
-        const textResponse = response.text();
+        const textResponse = response.text;
         let parsed;
         try {
             parsed = JSON.parse(textResponse);
