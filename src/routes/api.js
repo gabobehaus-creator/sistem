@@ -12,32 +12,11 @@ const { BookingReservas } = require('../booking/reservas'); // Importa la clase 
 const { getMonthlyOccupancy } = require('../services/monthly-occupancy-service'); // Importa el nuevo servicio de ocupación
 // const { generateQrToken } = require('../utils/qrTokenGenerator'); // La generación del token QR se manejará en el frontend para la URL
 
-// Add imports for Gemini API
-const fs = require('fs');
-// const { GoogleGenerativeAI } = require('@google/generative-ai');
+// Add imports for Gemini API and ExcelJS
+const { GoogleGenAI } = require('@google/genai');
+const ExcelJS = require('exceljs');
 
-// Load SQL schema for system prompt
-const SQL_SCHEMA = fs.readFileSync('src/models/model.txt', 'utf8');
-
-// Initialize Gemini API
-//const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY); // API key from environment variable
-//const model = genAI.getGenerativeModel({ model: "gemini-pro" });
-
-// System prompt for Gemini
-const SYSTEM_PROMPT = `You are a SQL query generator. Your task is to translate natural language questions into *safe, read-only* SQL queries for an SQLite database based on the provided schema.
-
-The database schema is as follows:
-\`\`\`sql
-${SQL_SCHEMA}
-\`\`\`
-
-**IMPORTANT GUIDELINES:**
-1.  **ONLY generate SELECT statements.** No INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, TRUNCATE, etc.
-2.  **Ensure queries are read-only and safe.** Avoid any operations that could modify the database structure or data.
-3.  **Do not include any placeholders or parameters.** Generate the full, executable SQL query directly.
-4.  **Prefer simple queries.** If a complex query is requested, simplify it to a basic SELECT statement if possible.
-5.  **If a query cannot be safely translated to a read-only SELECT statement based on the schema, respond with 'INVALID_QUERY'.**
-6.  **Do not provide any explanations, just the SQL query or 'INVALID_QUERY'.**`;
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 
 // Aplicamos el middleware de autenticación a todas las rutas de este router por defecto
@@ -1291,6 +1270,136 @@ router.delete('/users/:id', authorizeRoles(['admin', 'supervisor']), async (req,
         }
     } catch (error) {
         res.status(500).json({ error: error.message });
+    }
+});
+
+// --- Endpoints de Reportes con IA ---
+
+router.post('/reports/generate', async (req, res) => {
+    const { prompt } = req.body;
+    if (!prompt) {
+        return res.status(400).json({ ok: false, error: "Se requiere un prompt." });
+    }
+
+    try {
+        const schemaLines = [];
+        const excludedModels = ['User', 'Users'];
+        const excludedColumns = ['password', 'token'];
+
+        for (const [modelName, model] of Object.entries(sequelize.models)) {
+            if (excludedModels.includes(modelName)) continue;
+            const tableName = model.getTableName();
+            const attributes = model.rawAttributes;
+            const cols = Object.keys(attributes)
+                .filter(col => !excludedColumns.includes(col))
+                .map(col => `"${col}" (${attributes[col].type.key})`);
+            schemaLines.push(`Table "${tableName}": ${cols.join(', ')}`);
+        }
+
+        const dynamicSchema = schemaLines.join('\n');
+
+        const systemInstruction = `You are a Business Intelligence and SQL expert for a PostgreSQL database.
+Your task is to translate natural language questions into *safe, read-only* PostgreSQL SQL queries based on the schema provided below.
+
+Database Schema (PostgreSQL dialect):
+${dynamicSchema}
+
+RULES:
+1. ONLY generate SELECT statements. No INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, GRANT, REVOKE, etc.
+2. Use proper PostgreSQL syntax (e.g., double quotes for tables/columns if needed, CURRENT_DATE, DATE_TRUNC, etc.).
+3. Return your answer strictly as a JSON object with keys: "sql", "title", "summary". No extra markdown or text outside JSON.
+`;
+
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash',
+            contents: prompt,
+            config: {
+                systemInstruction: systemInstruction,
+                responseMimeType: 'application/json'
+            }
+        });
+
+        const textResponse = response.text();
+        let parsed;
+        try {
+            parsed = JSON.parse(textResponse);
+        } catch (e) {
+            return res.status(400).json({ ok: false, error: "La IA no devolvió un JSON válido." });
+        }
+
+        const { sql, title, summary } = parsed;
+        if (!sql || !title || !summary) {
+            return res.status(400).json({ ok: false, error: "Estructura de respuesta de IA incompleta." });
+        }
+
+        const cleanSql = sql.trim();
+        const upperSql = cleanSql.toUpperCase();
+        
+        if (!upperSql.startsWith('SELECT')) {
+            return res.status(400).json({ ok: false, error: "Consulta rechazada: debe comenzar con SELECT." });
+        }
+        if (cleanSql.includes(';')) {
+            return res.status(400).json({ ok: false, error: "Consulta rechazada: contiene punto y coma." });
+        }
+
+        const forbiddenWords = ['INSERT', 'UPDATE', 'DELETE', 'DROP', 'ALTER', 'TRUNCATE', 'GRANT', 'REVOKE'];
+        for (const word of forbiddenWords) {
+            const regex = new RegExp(`\\b${word}\\b`, 'i');
+            if (regex.test(cleanSql)) {
+                return res.status(400).json({ ok: false, error: `Consulta rechazada: contiene palabra prohibida (${word}).` });
+            }
+        }
+
+        const rows = await sequelize.query(cleanSql, { type: sequelize.QueryTypes.SELECT });
+        const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+
+        res.json({
+            ok: true,
+            title,
+            summary,
+            sql: cleanSql,
+            columns,
+            rows
+        });
+
+    } catch (err) {
+        console.error("Error generating AI report:", err);
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
+router.post('/reports/export-excel', async (req, res) => {
+    const { title, columns, rows } = req.body;
+    if (!columns || !rows) {
+        return res.status(400).json({ error: "Faltan columnas o filas para exportar." });
+    }
+
+    try {
+        const workbook = new ExcelJS.Workbook();
+        const sheetName = title ? title.substring(0, 30) : 'Reporte';
+        const worksheet = workbook.addWorksheet(sheetName);
+
+        worksheet.columns = columns.map(col => ({
+            header: col,
+            key: col,
+            width: Math.max(col.length + 5, 15)
+        }));
+
+        worksheet.getRow(1).font = { bold: true };
+
+        rows.forEach(row => {
+            worksheet.addRow(row);
+        });
+
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename=reporte.xlsx`);
+
+        await workbook.xlsx.write(res);
+        res.end();
+
+    } catch (err) {
+        console.error("Error exporting excel:", err);
+        res.status(500).json({ error: err.message });
     }
 });
 
