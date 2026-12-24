@@ -41,14 +41,7 @@ class DashboardMenu extends HTMLElement {
                 submenu: [
                     { href: '/reports/ai-reports.html', label: 'Reportes con IA', roles: ['admin', 'supervisor'] },
                     { href: '/attendance-reports.html', label: 'Reportes de Asistencia', roles: ['admin'] },
-                    { href: '/reports.html', label: 'Ocupación', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/profit-montly.html', label: 'Rentabilidad', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/profit-montly-asoc.html', label: 'Rentabilidad de socios', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/profit-montly-efectiv-asoc.html', label: 'Rentabilidad efectiva de socios', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/profit-types.html', label: 'Conformación de ingresos', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/profit-loss.html', label: 'Ingresos/Egresos', roles: ['admin', 'supervisor'] },
-                    { href: '/reports/bills.html', label: 'Gastos', roles: ['admin', 'supervisor'] }
-                ]
+                  ]
             },
             { href: '/housekeeping.html', label: 'Limpieza', icon: 'housekeeping', roles: ['admin', 'supervisor', 'operador', 'limpieza' ] },
             { href: '/invoices.html', label: 'Facturación', icon: 'invoices', roles: ['admin', 'supervisor', 'operador'] },
