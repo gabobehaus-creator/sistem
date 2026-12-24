@@ -19,17 +19,17 @@ router.post('/generate', async (req, res) => {
 
         const fullPrompt = `${schemaDescription}
 Rules for PostgreSQL SQL generation:
-1. Difference between DATE dates: In PostgreSQL, subtracting two DATE columns (end_date - start_date) directly returns an INTEGER representing the number of days/nights. NEVER wrap this subtraction in EXTRACT(...) or DATE_PART(...) (which causes the error function date_part(unknown, integer) does not exist).
-2. If date columns are TIMESTAMP: Use EXTRACT(EPOCH FROM (end_date - start_date)) / 86400 to get days, or cast to date with (end_date::date - start_date::date).
-3. Only output a valid SELECT statement.
+1. Difference between DATE/TIMESTAMP dates: STRICTLY use (end_date::date - start_date::date) to calculate nights or day differences. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
+2. Only output a valid SELECT statement.
 
 User Request: ${prompt}`;
 
         // Generate SQL using Gemini
         const sql = await generateSqlFromPrompt(fullPrompt);
 
-        // 1. Clean spaces and trailing semicolons
-        const cleanSql = sql.trim().replace(/;+\s*$/, '');
+        // 1. Clean spaces, trailing semicolons, and sanitize EXTRACT/DATE_PART on date subtractions
+        let cleanSql = sql.trim().replace(/;+\s*$/, '');
+        cleanSql = cleanSql.replace(/(?:EXTRACT\s*\(\s*(?:DAY|DAYS)\s+FROM\s*|DATE_PART\s*\(\s*'day'\s*,\s*)\s*(\w+)\s*-\s*(\w+)\s*\)/gi, '($1::date - $2::date)');
 
         // 2. Validate that cleanSql doesn't contain any remaining semicolons or forbidden statements
         if (!cleanSql.toUpperCase().startsWith('SELECT') || 
@@ -38,7 +38,32 @@ User Request: ${prompt}`;
             return res.status(400).json({ ok: false, message: 'Consulta rechazada por razones de seguridad.' });
         }
 
-        const rows = await sequelize.query(cleanSql, { type: QueryTypes.SELECT });
+        let rows;
+        try {
+            rows = await sequelize.query(cleanSql, { type: QueryTypes.SELECT });
+        } catch (dbError) {
+            console.error('Database query error, attempting self-correction:', dbError.message);
+            const correctionPrompt = `${schemaDescription}
+The previous SQL query failed with the following error:
+Error: ${dbError.message}
+Failed SQL: ${cleanSql}
+
+Rules for PostgreSQL SQL generation:
+1. STRICTLY use (end_date::date - start_date::date) to calculate nights or day differences. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
+2. Only output a valid SELECT statement fixing the error.`;
+
+            const correctedSqlRaw = await generateSqlFromPrompt(correctionPrompt);
+            let correctedSql = correctedSqlRaw.trim().replace(/;+\s*$/, '');
+            correctedSql = correctedSql.replace(/(?:EXTRACT\s*\(\s*(?:DAY|DAYS)\s+FROM\s*|DATE_PART\s*\(\s*'day'\s*,\s*)\s*(\w+)\s*-\s*(\w+)\s*\)/gi, '($1::date - $2::date)');
+
+            if (!correctedSql.toUpperCase().startsWith('SELECT') || 
+                /INSERT|UPDATE|DELETE|DROP|ALTER|GRANT/i.test(correctedSql) || 
+                /;/.test(correctedSql)) {
+                return res.status(400).json({ ok: false, message: 'Consulta corregida rechazada por razones de seguridad.' });
+            }
+
+            rows = await sequelize.query(correctedSql, { type: QueryTypes.SELECT });
+        }
         
         return res.json({
             ok: true,
