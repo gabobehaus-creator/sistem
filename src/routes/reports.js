@@ -22,7 +22,8 @@ router.post('/generate', async (req, res) => {
 1. Enclose all table and column names in double quotes (e.g., "Bookings", "Rooms", "start_date", "end_date") to respect PostgreSQL casing.
 2. Difference between DATE/TIMESTAMP dates: The result of subtracting two DATE expressions in PostgreSQL is already an INTEGER. STRICTLY use date subtractions directly. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
 3. Example for monthly nights: (LEAST(end_date::date, '2026-12-31'::date) - GREATEST(start_date::date, '2026-12-01'::date))
-4. Only output a valid SELECT statement.`;
+4. Only output a valid SELECT statement.
+CRITICAL POSTGRESQL RULE: NEVER use EXTRACT(), DATE_PART(), or AGE() anywhere in the query. To count overlapping days in a month, ONLY use integer subtraction between DATE casts: (LEAST(end_date::date, '2026-12-31'::date) - GREATEST(start_date::date, '2026-12-01'::date)).`;
 
         const fullPrompt = `${schemaDescription}
 ${helperRules}
@@ -76,7 +77,9 @@ User Request: ${prompt}`;
         }
 
         let rows;
+        let lastExecutedSql = '';
         try {
+            lastExecutedSql = cleanSql;
             rows = await sequelize.query(cleanSql, { type: QueryTypes.SELECT });
         } catch (dbError) {
             console.error('Database query error, attempting self-correction:', dbError.message);
@@ -97,6 +100,7 @@ Only output a valid SELECT statement fixing the error.`;
                 return res.status(400).json({ ok: false, message: 'Consulta corregida rechazada por razones de seguridad.' });
             }
 
+            lastExecutedSql = correctedSql;
             rows = await sequelize.query(correctedSql, { type: QueryTypes.SELECT });
         }
         
@@ -108,6 +112,6 @@ Only output a valid SELECT statement fixing the error.`;
         });
     } catch (error) {
         console.error(error);
-        return res.status(500).json({ ok: false, message: error.message });
+        return res.status(500).json({ ok: false, error: error.message, failedSql: lastExecutedSql });
     }
 });
