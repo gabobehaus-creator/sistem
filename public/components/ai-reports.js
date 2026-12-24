@@ -332,7 +332,7 @@ class AIReports extends HTMLElement {
         const rows = data.rows || [];
 
         if (rows.length === 0) {
-            container.innerHTML = '<div class="no-results">No se encontraron resultados para los criterios solicitados.</div>';
+            container.innerHTML = '<div class="no-results">No hay datos para este período.</div>';
             return;
         }
 
