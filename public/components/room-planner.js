@@ -47,6 +47,9 @@ class RoomPlanner extends HTMLElement {
                 width: max-content; 
                 background-color: #fff;
             }
+            .planner-grid.week-view {
+                width: 100%;
+            }
             
             /* Celdas del calendario */
             .cell { 
@@ -665,9 +668,15 @@ class RoomPlanner extends HTMLElement {
         }
 
         const numDaySlots = days.length * 2;
-        const columnWidth = this.viewMode === 'week' ? 'minmax(70px, 1fr)' : '40px';
-        this.shadowRoot.querySelector('.planner-grid').style.gridTemplateColumns = `150px repeat(${numDaySlots}, ${columnWidth})`;
-        this.shadowRoot.querySelector('.planner-grid').style.gridTemplateRows = `auto auto repeat(${this.rooms.length}, auto)`;
+        const gridElement = this.shadowRoot.querySelector('.planner-grid');
+        if (this.viewMode === 'week') {
+            gridElement.classList.add('week-view');
+            gridElement.style.gridTemplateColumns = `150px repeat(14, minmax(0, 1fr))`;
+        } else {
+            gridElement.classList.remove('week-view');
+            gridElement.style.gridTemplateColumns = `150px repeat(${numDaySlots}, 40px)`;
+        }
+        gridElement.style.gridTemplateRows = `auto auto repeat(${this.rooms.length}, auto)`;
 
         // 1. Room Header
         const roomHeaderCorner = document.createElement('div');
