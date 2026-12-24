@@ -12,6 +12,8 @@ class BookingWizard extends HTMLElement {
             start_date: '',
             end_date: '',
             time_slot: 'full-day',
+            early_checkin: false,
+            late_checkout: false,
             adults: 1,
             children: 0,
             children_ages: [],
@@ -218,6 +220,8 @@ class BookingWizard extends HTMLElement {
                 start_date: detail.startDate || '',
                 end_date: detail.endDate || '',
                 time_slot: detail.timeSlot || 'full-day',
+                early_checkin: detail.early_checkin || false,
+                late_checkout: detail.late_checkout || false,
                 adults: detail.adults || 1,
                 children: detail.children || 0,
                 children_ages: detail.children_ages || [],
@@ -319,6 +323,8 @@ class BookingWizard extends HTMLElement {
             this.bookingData.start_date = body.querySelector('#start_date').value;
             this.bookingData.end_date = body.querySelector('#end_date').value;
             this.bookingData.time_slot = body.querySelector('#time_slot').value;
+            this.bookingData.early_checkin = body.querySelector('#early_checkin') ? body.querySelector('#early_checkin').checked : false;
+            this.bookingData.late_checkout = body.querySelector('#late_checkout') ? body.querySelector('#late_checkout').checked : false;
             this.bookingData.adults = parseInt(body.querySelector('#adults').value) || 1;
             this.bookingData.children = parseInt(body.querySelector('#children').value) || 0;
             this.bookingData.babies = parseInt(body.querySelector('#babies').value) || 0;
@@ -457,10 +463,20 @@ class BookingWizard extends HTMLElement {
                     <div class="form-group">
                         <label>Turno</label>
                         <select id="time_slot">
-                            <option value="full-day" ${this.bookingData.time_slot === 'full-day' ? 'selected' : ''}>Día Completo</option>
+                            <option value="full-day" ${this.bookingData.time_slot === 'full-day' ? 'selected' : ''}>Día Completo (Desde Tarde)</option>
                             <option value="morning" ${this.bookingData.time_slot === 'morning' ? 'selected' : ''}>Mañana</option>
                             <option value="afternoon" ${this.bookingData.time_slot === 'afternoon' ? 'selected' : ''}>Tarde</option>
                         </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                        <input type="checkbox" id="early_checkin" style="width: auto;" ${this.bookingData.early_checkin ? 'checked' : ''}>
+                        <label for="early_checkin" style="margin-bottom: 0;">Early Check-in (Ocupa mañana de ingreso)</label>
+                    </div>
+                    <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                        <input type="checkbox" id="late_checkout" style="width: auto;" ${this.bookingData.late_checkout ? 'checked' : ''}>
+                        <label for="late_checkout" style="margin-bottom: 0;">Late Check-out (Ocupa tarde de salida)</label>
                     </div>
                 </div>
                 <div class="form-row">

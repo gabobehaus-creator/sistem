@@ -558,21 +558,24 @@ class RoomPlanner extends HTMLElement {
     // Helper para obtener la fecha y hora de inicio real de una reserva
     getBookingActualStartDateTime(booking) {
         const datePart = booking.start_date + 'T';
-        if (booking.time_slot === 'afternoon') {
-            return new Date(datePart + '12:00:00Z');
+        // Si tiene early check-in o time_slot === 'morning', arranca a las 00:00 (M). 
+        // Caso contrario (standard full-day o afternoon), arranca a las 12:00 (T).
+        if (booking.time_slot === 'morning' || booking.early_checkin) {
+            return new Date(datePart + '00:00:00Z');
         }
-        return new Date(datePart + '00:00:00Z'); // full-day or morning start at 00:00
+        return new Date(datePart + '12:00:00Z');
     }
 
     // Helper para obtener la fecha y hora de fin real de una reserva (exclusiva)
     getBookingActualEndDateTime(booking) {
-        const endDateObj = new Date(booking.end_date + 'T00:00:00Z'); // Start of the end_date
-        if (booking.time_slot === 'morning') {
-            return new Date(endDateObj.getTime() + (12 * 60 * 60 * 1000)); // end_date 12:00:00Z
+        const endDateObj = new Date(booking.end_date + 'T00:00:00Z'); 
+        // Si tiene late check-out, la reserva ocupa hasta el final del día (exclusivo inicio del día siguiente).
+        // Si es estándar (full-day o afternoon sin late), termina a las 12:00 del día de salida (dejando libre la tarde T).
+        // Si es morning puro, termina a las 12:00 también.
+        if (booking.late_checkout) {
+            return new Date(endDateObj.getTime() + (24 * 60 * 60 * 1000));
         }
-        // For 'full-day' and 'afternoon', the booking occupies until the end of the day.
-        // So, the exclusive end is the start of the *next* day.
-        return new Date(endDateObj.getTime() + (24 * 60 * 60 * 1000)); // (end_date + 1) 00:00:00Z
+        return new Date(endDateObj.getTime() + (12 * 60 * 60 * 1000));
     }
 
     // Helper para obtener la fecha y hora de inicio de un slot
@@ -833,6 +836,7 @@ class RoomPlanner extends HTMLElement {
         const roomId = parseInt(cell.dataset.roomId);
         const roomDetails = this.rooms.find(r => r.id === roomId);
 
+        // Verificamos si la celda clickeada realmente está ocupada de forma estricta por una reserva
         const existingBooking = this.findBookingForSlot(roomId, formattedDate, timeSlot);
 
         const eventDetail = {
