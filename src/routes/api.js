@@ -225,37 +225,60 @@ router.get('/bookings', async (req, res) => {
     }
 });
 
-// Función auxiliar para detectar conflictos de reservas con franjas horarias
-const detectBookingConflicts = async (bookingIdToExclude, room_id, start_date, end_date, time_slot) => {
+// Función auxiliar para calcular el intervalo efectivo (fecha + hora) de una reserva
+const getBookingEffectiveInterval = (startDateStr, endDateStr, time_slot, special_requests, notes) => {
+    const isEarlyCheckIn = (special_requests && /early/i.test(special_requests)) || (notes && /early/i.test(notes));
+    const isLateCheckOut = (special_requests && /late/i.test(special_requests)) || (notes && /late/i.test(notes));
+
+    // Inicio efectivo
+    let startHour = 12; // afternoon o full-day estándar
+    if (time_slot === 'morning' || isEarlyCheckIn) {
+        startHour = 0;
+    }
+    const effectiveStart = new Date(`${startDateStr}T00:00:00Z`);
+    effectiveStart.setUTCHours(startHour, 0, 0, 0);
+
+    // Fin efectivo
+    let endHour = 12; // morning o full-day estándar
+    if (time_slot === 'afternoon' || isLateCheckOut || (startDateStr === endDateStr && time_slot === 'afternoon')) {
+        endHour = 23;
+        const effectiveEnd = new Date(`${endDateStr}T00:00:00Z`);
+        effectiveEnd.setUTCHours(23, 59, 59, 999);
+        return { start: effectiveStart, end: effectiveEnd };
+    }
+
+    const effectiveEnd = new Date(`${endDateStr}T00:00:00Z`);
+    effectiveEnd.setUTCHours(endHour, 0, 0, 0);
+    return { start: effectiveStart, end: effectiveEnd };
+};
+
+// Función auxiliar para detectar conflictos de reservas usando intervalos exactos
+const detectBookingConflicts = async (bookingIdToExclude, room_id, start_date, end_date, time_slot, special_requests, notes) => {
+    const newInterval = getBookingEffectiveInterval(start_date, end_date, time_slot, special_requests, notes);
+
     const whereClause = {
         room_id: room_id,
-        [Op.and]: [
-            {
-                [Op.or]: [
-                    { start_date: { [Op.between]: [start_date, end_date] } },
-                    { end_date: { [Op.between]: [start_date, end_date] } },
-                    { start_date: { [Op.lte]: start_date }, end_date: { [Op.gte]: end_date } }
-                ]
-            },
-            {
-                [Op.or]: [
-                    { time_slot: 'full-day' },
-                    { time_slot: time_slot },
-                    // Si la nueva reserva es 'morning', busca conflictos con 'afternoon'
-                    // Si la nueva reserva es 'afternoon', busca conflictos con 'morning'
-                    // Esto es para el mismo día
-                    ...(time_slot !== 'full-day' ? [{ time_slot: time_slot === 'morning' ? 'afternoon' : 'morning' }] : [])
-                ]
-            }
-        ]
+        status: {
+            [Op.notIn]: ['pending_sync', 'rejected', 'cancelled']
+        }
     };
 
     if (bookingIdToExclude) {
-        whereClause.id = { [Op.ne]: bookingIdToExclude }; // Excluir la propia reserva al actualizar
+        whereClause.id = { [Op.ne]: bookingIdToExclude };
     }
 
-    const conflictCount = await Booking.count({ where: whereClause });
-    return conflictCount > 0;
+    const existingBookings = await Booking.findAll({ where: whereClause });
+
+    for (const b of existingBookings) {
+        const existingInterval = getBookingEffectiveInterval(b.start_date, b.end_date, b.time_slot, b.special_requests, b.notes);
+
+        // Regla de choque: nuevoInicio < existenteFin && nuevoFin > existenteInicio
+        if (newInterval.start < existingInterval.end && newInterval.end > existingInterval.start) {
+            return true; // Conflicto encontrado
+        }
+    }
+
+    return false;
 };
 
 // Endpoint para crear una nueva reserva
@@ -279,8 +302,8 @@ router.post('/bookings', async (req, res) => {
         }
         const price_per_night = room.price;
 
-        // Detección de conflictos con el nuevo campo time_slot
-        const hasConflict = await detectBookingConflicts(null, room_id, start_date, end_date, time_slot);
+        // Detección de conflictos con intervalos exactos
+        const hasConflict = await detectBookingConflicts(null, room_id, start_date, end_date, time_slot, special_requests, notes);
 
         if (hasConflict) {
             return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
@@ -382,8 +405,8 @@ router.put('/bookings/:id', async (req, res) => {
     }
 
     try {
-        // Detección de conflictos con el nuevo campo time_slot, excluyendo la reserva actual
-        const hasConflict = await detectBookingConflicts(id, room_id, start_date, end_date, time_slot);
+        // Detección de conflictos con intervalos exactos, excluyendo la reserva actual
+        const hasConflict = await detectBookingConflicts(id, room_id, start_date, end_date, time_slot, special_requests, notes);
 
         if (hasConflict) {
             return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
@@ -472,7 +495,7 @@ router.put('/bookings/:id/approve', async (req, res) => {
         const targetTimeSlot = time_slot || booking.time_slot;
 
         // Comprobar conflictos antes de aprobar
-        const hasConflict = await detectBookingConflicts(id, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot);
+        const hasConflict = await detectBookingConflicts(id, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot, booking.special_requests, booking.notes);
         if (hasConflict) {
             return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
         }
