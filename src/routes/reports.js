@@ -9,29 +9,66 @@ router.post('/generate', async (req, res) => {
         const models = { Rooms, Bookings, Clients };
         let schemaDescription = 'PostgreSQL database schema:\n';
         for (const [modelName, model] of Object.entries(models)) {
-            schemaDescription += `- Table: ${modelName}\n`;
+            const tableName = model.getTableName();
+            schemaDescription += `- Table: "${tableName}"\n`;
             for (const [attrName, attr] of Object.entries(model.rawAttributes)) {
                 if (!['password', 'token', 'secret'].some(sens => attrName.toLowerCase().includes(sens))) {
-                    schemaDescription += `  * ${attrName} (${attr.type.toString()})\n`;
+                    schemaDescription += `  * "${attrName}" (${attr.type.toString()})\n`;
                 }
             }
         }
 
+        const helperRules = `Rules for PostgreSQL SQL generation:
+1. Enclose all table and column names in double quotes (e.g., "Bookings", "Rooms", "start_date", "end_date") to respect PostgreSQL casing.
+2. Difference between DATE/TIMESTAMP dates: The result of subtracting two DATE expressions in PostgreSQL is already an INTEGER. STRICTLY use date subtractions directly. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
+3. Example for monthly nights: (LEAST(end_date::date, '2026-12-31'::date) - GREATEST(start_date::date, '2026-12-01'::date))
+4. Only output a valid SELECT statement.`;
+
         const fullPrompt = `${schemaDescription}
-Rules for PostgreSQL SQL generation:
-1. Difference between DATE/TIMESTAMP dates: STRICTLY use (end_date::date - start_date::date) to calculate nights or day differences. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
-2. Only output a valid SELECT statement.
+${helperRules}
 
 User Request: ${prompt}`;
 
+        function sanitizePostgresSql(rawSql) {
+            let sql = rawSql.replace(/```sql/gi, '').replace(/```/g, '').trim();
+            sql = sql.replace(/;+\s*$/, '');
+
+            // Helper to remove EXTRACT(DAY FROM ...) or DATE_PART('day', ...) using balanced parentheses
+            while (true) {
+                const match = sql.match(/(?:EXTRACT\s*\(\s*(?:DAY|DAYS)\s+FROM\s*|DATE_PART\s*\(\s*'day'\s*,\s*)/i);
+                if (!match) break;
+
+                const startIndex = match.index;
+                const openPos = sql.indexOf('(', startIndex);
+                if (openPos === -1) break;
+
+                let depth = 1;
+                let closePos = -1;
+                for (let i = openPos + 1; i < sql.length; i++) {
+                    if (sql[i] === '(') depth++;
+                    else if (sql[i] === ')') {
+                        depth--;
+                        if (depth === 0) {
+                            closePos = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (closePos === -1) break;
+
+                const innerContent = sql.substring(openPos + 1, closePos);
+                sql = sql.substring(0, startIndex) + '(' + innerContent + ')' + sql.substring(closePos + 1);
+            }
+
+            return sql.trim();
+        }
+
         // Generate SQL using Gemini
         const sql = await generateSqlFromPrompt(fullPrompt);
+        let cleanSql = sanitizePostgresSql(sql);
 
-        // 1. Clean spaces, trailing semicolons, and sanitize EXTRACT/DATE_PART on date subtractions
-        let cleanSql = sql.trim().replace(/;+\s*$/, '');
-        cleanSql = cleanSql.replace(/(?:EXTRACT\s*\(\s*(?:DAY|DAYS)\s+FROM\s*|DATE_PART\s*\(\s*'day'\s*,\s*)\s*(\w+)\s*-\s*(\w+)\s*\)/gi, '($1::date - $2::date)');
-
-        // 2. Validate that cleanSql doesn't contain any remaining semicolons or forbidden statements
+        // Validate that cleanSql doesn't contain any remaining semicolons or forbidden statements
         if (!cleanSql.toUpperCase().startsWith('SELECT') || 
             /INSERT|UPDATE|DELETE|DROP|ALTER|GRANT/i.test(cleanSql) || 
             /;/.test(cleanSql)) {
@@ -48,13 +85,11 @@ The previous SQL query failed with the following error:
 Error: ${dbError.message}
 Failed SQL: ${cleanSql}
 
-Rules for PostgreSQL SQL generation:
-1. STRICTLY use (end_date::date - start_date::date) to calculate nights or day differences. COMPLETELY PROHIBIT using EXTRACT(...) or DATE_PART(...) on date subtractions.
-2. Only output a valid SELECT statement fixing the error.`;
+${helperRules}
+Only output a valid SELECT statement fixing the error.`;
 
             const correctedSqlRaw = await generateSqlFromPrompt(correctionPrompt);
-            let correctedSql = correctedSqlRaw.trim().replace(/;+\s*$/, '');
-            correctedSql = correctedSql.replace(/(?:EXTRACT\s*\(\s*(?:DAY|DAYS)\s+FROM\s*|DATE_PART\s*\(\s*'day'\s*,\s*)\s*(\w+)\s*-\s*(\w+)\s*\)/gi, '($1::date - $2::date)');
+            let correctedSql = sanitizePostgresSql(correctedSqlRaw);
 
             if (!correctedSql.toUpperCase().startsWith('SELECT') || 
                 /INSERT|UPDATE|DELETE|DROP|ALTER|GRANT/i.test(correctedSql) || 
