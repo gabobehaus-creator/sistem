@@ -383,21 +383,28 @@ router.get('/bookings/incoming', async (req, res) => {
             for (const cal of arrayCalendarios) {
                 const { start_date, end_date } = parseIcsEvent(cal.ics || '');
                 if (start_date && end_date) {
-                    const room = await Room.findOne({ where: { name: cal.codigo } });
-                    externalBookings.push({
-                        id: `ext-${cal.codigo}-${start_date}`,
-                        room_id: room ? room.id : null,
-                        room_name: cal.codigo,
-                        client_name: cal.client_name || cal.nombre || 'Reserva Externa',
-                        source_channel: cal.source_channel || 'booking',
-                        start_date,
-                        end_date,
-                        time_slot: cal.time_slot || 'full-day',
-                        status: 'external_pending',
-                        price_per_night: room ? room.price : 0,
-                        email: cal.email || null,
-                        notes: cal.notes || null
-                    });
+                    const externalId = `ext-${cal.codigo}-${start_date}`;
+                    
+                    // Verificar si ya existe en la base de datos de bookings
+                    const existingBooking = await Booking.findOne({ where: { external_id: externalId } });
+                    if (!existingBooking) {
+                        const room = await Room.findOne({ where: { name: cal.codigo } });
+                        externalBookings.push({
+                            id: externalId,
+                            external_id: externalId,
+                            room_id: room ? room.id : null,
+                            room_name: cal.codigo,
+                            client_name: cal.client_name || cal.nombre || 'Reserva Externa',
+                            source_channel: cal.source_channel || 'booking',
+                            start_date,
+                            end_date,
+                            time_slot: cal.time_slot || 'full-day',
+                            status: 'external_pending',
+                            price_per_night: room ? room.price : 0,
+                            email: cal.email || null,
+                            notes: cal.notes || null
+                        });
+                    }
                 }
             }
         }
@@ -421,8 +428,42 @@ router.put('/bookings/:id/approve', async (req, res) => {
     const { room_id, start_date, end_date, notes, time_slot } = req.body;
 
     try {
-        const booking = await Booking.findByPk(id);
+        let booking = await Booking.findByPk(id);
+        
+        // Si no se encuentra en DB local, puede ser una reserva externa (ext-...)
         if (!booking) {
+            if (id.startsWith('ext-')) {
+                const targetRoomId = room_id;
+                const targetStartDate = start_date;
+                const targetEndDate = end_date;
+                const targetTimeSlot = time_slot || 'full-day';
+
+                const hasConflict = await detectBookingConflicts(null, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot, null, notes);
+                if (hasConflict) {
+                    return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
+                }
+
+                const room = await Room.findOne({ where: { id: targetRoomId }, attributes: ['price'] });
+                const price_per_night = room ? room.price : 0;
+
+                const newBooking = await Booking.create({
+                    external_id: id,
+                    room_id: targetRoomId,
+                    client_name: req.body.client_name || 'Reserva Externa',
+                    source_channel: 'booking',
+                    start_date: targetStartDate,
+                    end_date: targetEndDate,
+                    status: 'reserved',
+                    price_per_night,
+                    notes: notes || null,
+                    time_slot: targetTimeSlot
+                });
+
+                return res.status(201).json({
+                    message: "Reserva externa aprobada y guardada exitosamente.",
+                    data: newBooking
+                });
+            }
             return res.status(404).json({ error: "Reserva entrante no encontrada." });
         }
 

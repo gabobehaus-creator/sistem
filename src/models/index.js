@@ -68,7 +68,8 @@ const Booking = sequelize.define('Booking', {
     payment_method: { type: DataTypes.TEXT, allowNull: true },
     total_amount: { type: DataTypes.REAL, allowNull: true },
     deposit_amount: { type: DataTypes.REAL, allowNull: false, defaultValue: 0.0 },
-    balance_due: { type: DataTypes.REAL, allowNull: false, defaultValue: 0.0 }
+    balance_due: { type: DataTypes.REAL, allowNull: false, defaultValue: 0.0 },
+    external_id: { type: DataTypes.TEXT, allowNull: true, unique: true }
 
 }, { tableName: 'bookings', timestamps: false });
 
