@@ -564,19 +564,19 @@ class RoomPlanner extends HTMLElement {
     // Helper para obtener la fecha y hora de inicio real de una reserva
     getBookingActualStartDateTime(booking) {
         const datePart = booking.start_date + 'T';
-        if (booking.time_slot === 'morning' || booking.early_checkin) {
-            return new Date(datePart + '00:00:00');
+        if (booking.time_slot === 'afternoon') {
+            return new Date(datePart + '12:00:00');
         }
-        return new Date(datePart + '12:00:00');
+        return new Date(datePart + '00:00:00');
     }
 
     // Helper para obtener la fecha y hora de fin real de una reserva (exclusiva)
     getBookingActualEndDateTime(booking) {
         const endDateObj = new Date(booking.end_date + 'T00:00:00'); 
-        if (booking.late_checkout) {
-            return new Date(endDateObj.getTime() + (24 * 60 * 60 * 1000));
+        if (booking.time_slot === 'morning') {
+            return new Date(endDateObj.getTime() + (12 * 60 * 60 * 1000));
         }
-        return new Date(endDateObj.getTime() + (12 * 60 * 60 * 1000));
+        return new Date(endDateObj.getTime() + (24 * 60 * 60 * 1000));
     }
 
     // Helper para obtener la fecha y hora de inicio de un slot
@@ -767,19 +767,19 @@ class RoomPlanner extends HTMLElement {
             const actualBookingStart = this.getBookingActualStartDateTime(booking);
             const actualBookingEnd = this.getBookingActualEndDateTime(booking);
 
-            const periodStart = new Date(Date.UTC(startObj.getFullYear(), startObj.getMonth(), startObj.getDate(), 0, 0, 0));
-            const periodEnd = new Date(Date.UTC(endObj.getFullYear(), endObj.getMonth(), endObj.getDate() + 1, 0, 0, 0));
+            const periodStart = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate(), 0, 0, 0);
+            const periodEnd = new Date(endObj.getFullYear(), endObj.getMonth(), endObj.getDate(), 23, 59, 59);
 
-            if (actualBookingStart < periodEnd && actualBookingEnd > periodStart) {
+            if (actualBookingStart <= periodEnd && actualBookingEnd > periodStart) {
                 let renderDayObj = new Date(startObj);
                 let renderTimeSlot = 'morning';
 
                 if (actualBookingStart >= periodStart) {
-                    renderDayObj = new Date(Date.UTC(actualBookingStart.getUTCFullYear(), actualBookingStart.getUTCMonth(), actualBookingStart.getUTCDate()));
-                    const hours = actualBookingStart.getUTCHours();
+                    renderDayObj = new Date(actualBookingStart.getFullYear(), actualBookingStart.getMonth(), actualBookingStart.getDate());
+                    const hours = actualBookingStart.getHours();
                     renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
                 } else {
-                    const hours = actualBookingStart.getUTCHours();
+                    const hours = actualBookingStart.getHours();
                     renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
                 }
 
@@ -796,7 +796,8 @@ class RoomPlanner extends HTMLElement {
                             cell.classList.remove('weekend-cell');
                         }
                         const guestName = booking.client_name ? (this.viewMode === 'week' ? booking.client_name : booking.client_name.split(' ')[0]) : 'Reserva';
-                        const noteText = (this.viewMode === 'week' && booking.notes) ? ` - ${booking.notes}` : '';
+                        const notesVal = booking.notes || '';
+                        const noteText = (this.viewMode === 'week' && notesVal) ? ` - ${notesVal}` : '';
                         cell.textContent = `${guestName}${noteText} (${booking.time_slot ? booking.time_slot.charAt(0).toUpperCase() : 'F'})`;
                         cell.dataset.bookingId = booking.id;
                         cell.style.gridColumn = `span ${spanInSlots}`;
