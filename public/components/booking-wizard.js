@@ -170,6 +170,10 @@ class BookingWizard extends HTMLElement {
                     margin-bottom: 15px;
                 }
                 .summary-card p { margin: 5px 0; font-size: 0.9rem; }
+                label.required::after {
+                    content: " *";
+                    color: #e53e3e;
+                }
             </style>
 
             <div class="modal-content">
@@ -363,6 +367,23 @@ class BookingWizard extends HTMLElement {
 
     async handleNext() {
         this.collectStepData();
+
+        if (this.step === 1) {
+            if (!this.bookingData.start_date || !this.bookingData.end_date) {
+                alert("Por favor, seleccione las fechas de Check-in y Check-out.");
+                return;
+            }
+            if (new Date(this.bookingData.start_date) > new Date(this.bookingData.end_date)) {
+                alert("La fecha de check-in no puede ser posterior a la fecha de check-out.");
+                return;
+            }
+        } else if (this.step === 2) {
+            if (!this.bookingData.client_name.trim() || !this.bookingData.document_number.trim()) {
+                alert("Por favor, complete el nombre del huésped y el DNI/Pasaporte.");
+                return;
+            }
+        }
+
         if (this.step === 4) {
             // Save booking
             await this.saveBooking();
@@ -453,11 +474,11 @@ class BookingWizard extends HTMLElement {
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Check-in</label>
+                        <label class="required">Check-in</label>
                         <input type="date" id="start_date" value="${this.bookingData.start_date}">
                     </div>
                     <div class="form-group">
-                        <label>Check-out</label>
+                        <label class="required">Check-out</label>
                         <input type="date" id="end_date" value="${this.bookingData.end_date}">
                     </div>
                     <div class="form-group">
@@ -538,11 +559,11 @@ class BookingWizard extends HTMLElement {
             body.innerHTML = `
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Nombre y Apellido</label>
+                        <label class="required">Nombre y Apellido</label>
                         <input type="text" id="client_name" value="${this.bookingData.client_name}">
                     </div>
                     <div class="form-group">
-                        <label>DNI / Pasaporte</label>
+                        <label class="required">DNI / Pasaporte</label>
                         <input type="text" id="document_number" value="${this.bookingData.document_number}">
                     </div>
                 </div>
