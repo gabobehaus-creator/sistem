@@ -465,7 +465,7 @@ router.get('/bookings/incoming', async (req, res) => {
     try {
         const pendingBookings = await Booking.findAll({
             where: { status: 'pending_sync' },
-            order: [['createdAt', 'DESC']]
+            order: [['id', 'DESC']]
         });
         res.json({
             message: "success",
