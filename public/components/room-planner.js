@@ -574,20 +574,15 @@ class RoomPlanner extends HTMLElement {
     // Helper para obtener la fecha y hora de inicio real de una reserva
     getBookingActualStartDateTime(booking) {
         const datePart = booking.start_date + 'T';
-        // Si tiene early check-in o time_slot === 'morning', arranca a las 00:00 (M). 
-        // Caso contrario (standard full-day o afternoon), arranca a las 12:00 (T).
         if (booking.time_slot === 'morning' || booking.early_checkin) {
-            return new Date(datePart + '00:00:00Z');
+            return new Date(datePart + '00:00:00');
         }
-        return new Date(datePart + '12:00:00Z');
+        return new Date(datePart + '12:00:00');
     }
 
     // Helper para obtener la fecha y hora de fin real de una reserva (exclusiva)
     getBookingActualEndDateTime(booking) {
-        const endDateObj = new Date(booking.end_date + 'T00:00:00Z'); 
-        // Si tiene late check-out, la reserva ocupa hasta el final del día (exclusivo inicio del día siguiente).
-        // Si es estándar (full-day o afternoon sin late), termina a las 12:00 del día de salida (dejando libre la tarde T).
-        // Si es morning puro, termina a las 12:00 también.
+        const endDateObj = new Date(booking.end_date + 'T00:00:00'); 
         if (booking.late_checkout) {
             return new Date(endDateObj.getTime() + (24 * 60 * 60 * 1000));
         }
@@ -598,19 +593,18 @@ class RoomPlanner extends HTMLElement {
     getSlotStartDateTime(dateString, timeSlot) {
         const datePart = dateString + 'T';
         if (timeSlot === 'afternoon') {
-            return new Date(datePart + '12:00:00Z');
+            return new Date(datePart + '12:00:00');
         }
-        return new Date(datePart + '00:00:00Z');
+        return new Date(datePart + '00:00:00');
     }
 
     // Helper para obtener la fecha y hora de fin de un slot (exclusiva)
     getSlotEndDateTime(dateString, timeSlot) {
         const datePart = dateString + 'T';
         if (timeSlot === 'morning') {
-            return new Date(datePart + '12:00:00Z');
+            return new Date(datePart + '12:00:00');
         }
-        // Afternoon slot ends at midnight of the same day (start of next day)
-        return new Date(new Date(datePart + '00:00:00Z').getTime() + (24 * 60 * 60 * 1000)); 
+        return new Date(new Date(datePart + '00:00:00').getTime() + (24 * 60 * 60 * 1000)); 
     }
 
     // Encuentra una reserva para un slot específico
