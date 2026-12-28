@@ -428,7 +428,10 @@ router.put('/bookings/:id/approve', async (req, res) => {
     const { room_id, start_date, end_date, notes, time_slot } = req.body;
 
     try {
-        let booking = await Booking.findByPk(id);
+        let booking = null;
+        if (!id.startsWith('ext-')) {
+            booking = await Booking.findByPk(id);
+        }
         
         // Si no se encuentra en DB local, puede ser una reserva externa (ext-...)
         if (!booking) {
