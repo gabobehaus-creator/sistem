@@ -385,7 +385,7 @@ router.get('/bookings/incoming', async (req, res) => {
                 if (start_date && end_date) {
                     const externalId = `ext-${cal.codigo}-${start_date}`;
                     
-                    // Verificar si ya existe en la base de datos de bookings
+                    // Verificar si ya existe en la base de datos de bookings (incluyendo rechazadas o aprobadas)
                     const existingBooking = await Booking.findOne({ where: { external_id: externalId } });
                     if (!existingBooking) {
                         const room = await Room.findOne({ where: { name: cal.codigo } });
