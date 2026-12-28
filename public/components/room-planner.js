@@ -302,12 +302,7 @@ class RoomPlanner extends HTMLElement {
             document.body.appendChild(wizard);
         }
 
-        let aiReports = document.querySelector('ai-reports');
-        if (!aiReports) {
-            aiReports = document.createElement('ai-reports');
-            document.body.appendChild(aiReports);
-        }
-
+       
         // Usamos delegación de eventos en el contenedor principal
         this.shadowRoot.getElementById('plannerGrid').addEventListener('click', (event) => this.handleGridClick(event));
         document.addEventListener('booking-saved', () => this.refreshPlanner());
@@ -320,12 +315,7 @@ class RoomPlanner extends HTMLElement {
 
         this.shadowRoot.getElementById('notificationBtn').addEventListener('click', () => this.openIncomingModal());
         this.shadowRoot.getElementById('closeIncomingModal').addEventListener('click', () => this.closeIncomingModal());
-        this.shadowRoot.getElementById('aiReportsBtn').addEventListener('click', () => {
-            const aiReports = document.querySelector('ai-reports');
-            if (aiReports && typeof aiReports.open === 'function') {
-                aiReports.open();
-            }
-        });
+      
     }
 
     switchViewMode(mode) {
