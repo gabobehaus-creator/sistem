@@ -63,108 +63,6 @@ router.get('/rooms', async (req, res) => {
 // Endpoint para obtener todas las reservas
 router.get('/bookings', async (req, res) => {
     try {
-          const parseIcsEvent = (ics) => {
-            const parseDate = (field) => {
-                const match = ics.match(new RegExp(`${field}(?:;[^:]*)?:(\\d{8})`));
-                if (!match) return null;
-                const d = match[1];
-                return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
-            };
-
-            return {
-                start_date: parseDate('DTSTART'),
-                end_date: parseDate('DTEND')
-            };
-        };
-        
-
-    const calendarios = await BookingReservas.obtenerTodosLosCalendarios();
-    
-    const isIterableCalendarios = calendarios && typeof calendarios[Symbol.iterator] === 'function';
-
-    if (Array.isArray(calendarios) || isIterableCalendarios) {
-        const arrayCalendarios = Array.isArray(calendarios) ? calendarios : [...calendarios];
-        const createBookingFromCalendar = async (cal) => {
-            
-            const { start_date, end_date } = parseIcsEvent(cal.ics || '');
-            const time_slot = cal.time_slot || 'full-day'; // Asumimos 'full-day' para reservas importadas
-            if (start_date && end_date) {
-                console.log('Fechas completas:', cal);
-                const room = await Room.findOne({ where: { name: cal.codigo } });
-                console.log('room_id en calendario:', cal.room_id, 'Encontrada habitación:', room ? room.name : 'No encontrada'); // DEBUG
-                if (room) {
-                    console.log('Habitación encontrada para calendario:', cal.nombre, 'ID de habitación:', cal.room_id);
-                    
-                    // Lógica de detección de conflictos adaptada para franjas horarias
-                    const conflicts = await Booking.findAll({
-                        where: {
-                            room_id: room.id,
-                            [Op.and]: [
-                                {
-                                    [Op.or]: [
-                                        { start_date: { [Op.between]: [start_date, end_date] } },
-                                        { end_date: { [Op.between]: [start_date, end_date] } },
-                                        { start_date: { [Op.lte]: start_date }, end_date: { [Op.gte]: end_date } }
-                                    ]
-                                },
-                                {
-                                    [Op.or]: [
-                                        { time_slot: 'full-day' },
-                                        { time_slot: time_slot },
-                                        { time_slot: time_slot === 'morning' ? 'afternoon' : 'morning' } // Si es morning, choca con afternoon, viceversa
-                                    ]
-                                }
-                            ]
-                        }
-                    });
-
-                    if (conflicts.length > 0) {
-                        console.log('Conflicto detectado para calendario:', cal.nombre, 'Fechas:', start_date, 'a', end_date, 'Franja:', time_slot);
-                        //return { skipped: true, reason: 'conflict', calendar: cal };
-                    }
-
-                    // Verificar si ya existe una reserva con el mismo identificador o detalles idénticos para evitar duplicar 'pending_sync' o 'rejected'
-                    const existingBooking = await Booking.findOne({
-                        where: {
-                            room_id: room.id,
-                            start_date,
-                            end_date,
-                            client_name: cal.client_name || 'Reserva sincronizada',
-                            source_channel: cal.source_channel || 'booking'
-                        }
-                    });
-
-                    if (!existingBooking) {
-                        console.log('Creando reserva pendiente de aprobación para calendario:', cal.nombre, 'Fechas:', start_date, 'a', end_date, room);
-                        await Booking.create({
-                            room_id: room.id,
-                            client_id: cal.client_id || null,
-                            client_name: cal.client_name || 'Reserva sincronizada',
-                            source_channel: cal.source_channel || 'booking',
-                            start_date,
-                            end_date,
-                            status: 'pending_sync',
-                            price_per_night: room.price,
-                            email: cal.email || null,
-                            notes: cal.notes || null,
-                            time_slot: time_slot
-                        });
-                    }
-                }
-            }
-            console.log('creada');
-
-        };
-
-
-        for (const cal of arrayCalendarios) {
-            await createBookingFromCalendar(cal);
-        }
-
-      
-        
-    }
-    
     const { startDate, endDate } = req.query;
     const queryOptions = {
         attributes: [
@@ -460,16 +358,58 @@ router.put('/bookings/:id', async (req, res) => {
 });
 
 
-// Endpoints de Bandeja de Notificaciones y Aprobación
+// Endpoints de Bandeja de Notificaciones y Aprobación (Incluyendo lectura de calendarios externos)
 router.get('/bookings/incoming', async (req, res) => {
     try {
+        const parseIcsEvent = (ics) => {
+            const parseDate = (field) => {
+                const match = ics.match(new RegExp(`${field}(?:;[^:]*)?:(\\d{8})`));
+                if (!match) return null;
+                const d = match[1];
+                return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+            };
+
+            return {
+                start_date: parseDate('DTSTART'),
+                end_date: parseDate('DTEND')
+            };
+        };
+
+        const calendarios = await BookingReservas.obtenerTodosLosCalendarios();
+        const externalBookings = [];
+
+        if (calendarios && (Array.isArray(calendarios) || typeof calendarios[Symbol.iterator] === 'function')) {
+            const arrayCalendarios = Array.isArray(calendarios) ? calendarios : [...calendarios];
+            for (const cal of arrayCalendarios) {
+                const { start_date, end_date } = parseIcsEvent(cal.ics || '');
+                if (start_date && end_date) {
+                    const room = await Room.findOne({ where: { name: cal.codigo } });
+                    externalBookings.push({
+                        id: `ext-${cal.codigo}-${start_date}`,
+                        room_id: room ? room.id : null,
+                        room_name: cal.codigo,
+                        client_name: cal.client_name || cal.nombre || 'Reserva Externa',
+                        source_channel: cal.source_channel || 'booking',
+                        start_date,
+                        end_date,
+                        time_slot: cal.time_slot || 'full-day',
+                        status: 'external_pending',
+                        price_per_night: room ? room.price : 0,
+                        email: cal.email || null,
+                        notes: cal.notes || null
+                    });
+                }
+            }
+        }
+
         const pendingBookings = await Booking.findAll({
             where: { status: 'pending_sync' },
             order: [['id', 'DESC']]
         });
+
         res.json({
             message: "success",
-            data: pendingBookings
+            data: [...externalBookings, ...pendingBookings]
         });
     } catch (err) {
         res.status(400).json({ error: err.message });
