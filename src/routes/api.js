@@ -514,9 +514,16 @@ router.delete('/bookings/:id/reject', async (req, res) => {
             booking = await Booking.findOne({ where: { external_id: id } });
             if (!booking) {
                 // Si es externa y aún no está en la base de datos, la creamos con estado 'rejected' para que no vuelva a aparecer en /incoming
+                // Si room_id no está presente, buscamos una habitación cualquiera o usamos un ID por defecto para evitar el notNull violation.
+                let targetRoomId = req.body.room_id;
+                if (!targetRoomId) {
+                    const anyRoom = await Room.findOne();
+                    targetRoomId = anyRoom ? anyRoom.id : 1;
+                }
+
                 const newBooking = await Booking.create({
                     external_id: id,
-                    room_id: req.body.room_id || null,
+                    room_id: targetRoomId,
                     client_name: req.body.client_name || 'Reserva Externa',
                     source_channel: 'booking',
                     start_date: req.body.start_date || new Date().toISOString().split('T')[0],
