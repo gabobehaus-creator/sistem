@@ -262,13 +262,20 @@ const detectBookingConflicts = async (bookingIdToExclude, room_id, start_date, e
 
 // Endpoint para crear una nueva reserva
 router.post('/bookings', async (req, res) => {
-    const { 
+    let { 
         room_id, client_id, client_name, start_date, end_date, status, email, notes, source_channel, time_slot,
         adults, children, children_ages, babies, bed_config,
         document_number, nationality, whatsapp, companions,
         eta, parking_requested, license_plate, pets, special_requests,
         invoice_type, tax_id, business_name, fiscal_address, payment_method, total_amount, deposit_amount, balance_due
     } = req.body;
+
+    if (Array.isArray(children_ages) || typeof children_ages === 'object') {
+        children_ages = JSON.stringify(children_ages);
+    }
+    if (Array.isArray(companions) || typeof companions === 'object') {
+        companions = JSON.stringify(companions);
+    }
 
     if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
         return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
@@ -371,13 +378,20 @@ router.put('/bookings/:id/cobrar', async (req, res) => {
 // Endpoint para ACTUALIZAR una reserva existente
 router.put('/bookings/:id', async (req, res) => {
     const { id } = req.params;
-    const { 
+    let { 
         room_id, client_name, start_date, end_date, status, price_per_night, notes, source_channel, time_slot,
         adults, children, children_ages, babies, bed_config,
         document_number, nationality, whatsapp, companions,
         eta, parking_requested, license_plate, pets, special_requests,
         invoice_type, tax_id, business_name, fiscal_address, payment_method, total_amount, deposit_amount, balance_due
     } = req.body;
+
+    if (Array.isArray(children_ages) || typeof children_ages === 'object') {
+        children_ages = JSON.stringify(children_ages);
+    }
+    if (Array.isArray(companions) || typeof companions === 'object') {
+        companions = JSON.stringify(companions);
+    }
 
     if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
         return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
