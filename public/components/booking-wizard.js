@@ -402,7 +402,8 @@ class BookingWizard extends HTMLElement {
             
             const payload = {
                 ...this.bookingData,
-                status: 'reserved'
+                status: 'reserved',
+                confirmed: true
             };
 
             const response = await fetch(url, {
