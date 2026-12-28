@@ -429,11 +429,13 @@ router.put('/bookings/:id/approve', async (req, res) => {
 
     try {
         let booking = null;
-        if (!id.startsWith('ext-')) {
+        if (id.startsWith('ext-')) {
+            booking = await Booking.findOne({ where: { external_id: id } });
+        } else {
             booking = await Booking.findByPk(id);
         }
         
-        // Si no se encuentra en DB local, puede ser una reserva externa (ext-...)
+        // Si no existe, creamos la reserva externa en la base de datos
         if (!booking) {
             if (id.startsWith('ext-')) {
                 const targetRoomId = room_id;
@@ -476,7 +478,7 @@ router.put('/bookings/:id/approve', async (req, res) => {
         const targetTimeSlot = time_slot || booking.time_slot;
 
         // Comprobar conflictos antes de aprobar
-        const hasConflict = await detectBookingConflicts(id, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot, booking.special_requests, booking.notes);
+        const hasConflict = await detectBookingConflicts(booking.id, targetRoomId, targetStartDate, targetEndDate, targetTimeSlot, booking.special_requests, booking.notes);
         if (hasConflict) {
             return res.status(409).json({ error: "Conflicto de reserva: La habitación ya está ocupada en esas fechas y franja horaria." });
         }
@@ -507,17 +509,37 @@ router.delete('/bookings/:id/reject', async (req, res) => {
     const { id } = req.params;
 
     try {
-        const booking = await Booking.findByPk(id);
+        let booking = null;
+        if (id.startsWith('ext-')) {
+            booking = await Booking.findOne({ where: { external_id: id } });
+            if (!booking) {
+                // Si es externa y aún no está en la base de datos, la creamos con estado 'rejected' para que no vuelva a aparecer en /incoming
+                const newBooking = await Booking.create({
+                    external_id: id,
+                    room_id: req.body.room_id || null,
+                    client_name: req.body.client_name || 'Reserva Externa',
+                    source_channel: 'booking',
+                    start_date: req.body.start_date || new Date().toISOString().split('T')[0],
+                    end_date: req.body.end_date || new Date().toISOString().split('T')[0],
+                    status: 'rejected',
+                    price_per_night: 0
+                });
+                return res.status(200).json({ message: "Reserva externa rechazada/descartada exitosamente.", data: newBooking });
+            }
+        } else {
+            booking = await Booking.findByPk(id);
+        }
+
         if (!booking) {
             return res.status(404).json({ error: "Reserva no encontrada." });
         }
 
-        if (booking.status === 'pending_sync') {
+        if (booking.status === 'pending_sync' || id.startsWith('ext-')) {
             await booking.update({ status: 'rejected' });
             return res.status(200).json({ message: "Reserva rechazada/descartada exitosamente." });
         }
 
-        const deletedRows = await Booking.destroy({ where: { id } });
+        const deletedRows = await Booking.destroy({ where: { id: booking.id } });
         if (deletedRows > 0) {
             res.json({ message: "Reserva eliminada exitosamente.", changes: deletedRows });
         } else {
