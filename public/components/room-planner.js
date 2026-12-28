@@ -788,6 +788,9 @@ class RoomPlanner extends HTMLElement {
                     renderDayObj = new Date(Date.UTC(actualBookingStart.getUTCFullYear(), actualBookingStart.getUTCMonth(), actualBookingStart.getUTCDate()));
                     const hours = actualBookingStart.getUTCHours();
                     renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
+                } else {
+                    const hours = actualBookingStart.getUTCHours();
+                    renderTimeSlot = hours >= 12 ? 'afternoon' : 'morning';
                 }
 
                 const dateStr = `${renderDayObj.getFullYear()}-${String(renderDayObj.getMonth() + 1).padStart(2, '0')}-${String(renderDayObj.getDate()).padStart(2, '0')}`;
