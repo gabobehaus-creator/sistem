@@ -277,9 +277,11 @@ router.post('/bookings', async (req, res) => {
         companions = JSON.stringify(companions);
     }
 
-    if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
-        return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
+    if (!room_id || !client_name || !start_date || !end_date || !status) {
+        return res.status(400).json({ error: "Faltan campos requeridos." });
     }
+
+    time_slot = time_slot || 'full-day';
 
     try {
         const room = await Room.findOne({ where: { id: room_id }, attributes: ['price'] });
@@ -393,9 +395,11 @@ router.put('/bookings/:id', async (req, res) => {
         companions = JSON.stringify(companions);
     }
 
-    if (!room_id || !client_name || !start_date || !end_date || !status || !time_slot) {
-        return res.status(400).json({ error: "Faltan campos requeridos (incluyendo franja horaria)." });
+    if (!room_id || !client_name || !start_date || !end_date || !status) {
+        return res.status(400).json({ error: "Faltan campos requeridos." });
     }
+
+    time_slot = time_slot || 'full-day';
 
     try {
         // Detección de conflictos con intervalos exactos, excluyendo la reserva actual
