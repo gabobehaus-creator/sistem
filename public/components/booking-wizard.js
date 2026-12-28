@@ -397,8 +397,8 @@ class BookingWizard extends HTMLElement {
 
     async saveBooking() {
         try {
-            const method = this.bookingData.id ? 'PUT' : 'POST';
-            const url = this.bookingData.id ? `/api/bookings/${this.bookingData.id}` : '/api/bookings';
+            const method = 'POST';
+            const url = '/api/bookings';
             
             const payload = {
                 ...this.bookingData,
