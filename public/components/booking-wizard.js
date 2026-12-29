@@ -43,14 +43,16 @@ class BookingWizard extends HTMLElement {
         shadow.innerHTML = `
             <style>
                 :host {
-                    display: block;
+                    display: none;
                     position: fixed;
                     top: 0; left: 0; width: 100%; height: 100%;
                     background: rgba(0,0,0,0.5);
                     z-index: 1000;
-                    display: flex;
                     justify-content: center;
                     align-items: center;
+                }
+                :host([active]) {
+                    display: flex;
                 }
                 .modal-content {
                     background: white;
@@ -212,7 +214,6 @@ class BookingWizard extends HTMLElement {
         this.shadowRoot.getElementById('nextBtn').addEventListener('click', () => this.handleNext());
 
         await this.fetchRooms();
-        this.style.display = 'none';
         this.renderStep();
     }
 
@@ -253,7 +254,7 @@ class BookingWizard extends HTMLElement {
             };
         }
         this.step = 1;
-        this.style.display = 'flex';
+        this.setAttribute('active', '');
         this.renderStep();
     }
 
@@ -304,12 +305,12 @@ class BookingWizard extends HTMLElement {
             };
         }
         this.step = 1;
-        this.style.display = 'flex';
+        this.setAttribute('active', '');
         this.renderStep();
     }
 
     close() {
-        this.style.display = 'none';
+        this.removeAttribute('active');
         document.dispatchEvent(new CustomEvent('booking-saved'));
     }
 
