@@ -195,7 +195,7 @@ class BookingWizard extends HTMLElement {
                     <button type="button" class="progress-step" data-step="2">2. Huésped</button>
                     <button type="button" class="progress-step" data-step="3">3. Extras</button>
                     <button type="button" class="progress-step" data-step="4">4. Pago</button>
-                    <button type="button" class="progress-step" data-step="5">5. Confirmación</button>
+                    <button type="button" class="progress-step" data-step="5" id="step5Progress" style="display: none;">5. Confirmación</button>
                 </div>
 
                 <div class="modal-body" id="wizardBody">
@@ -330,7 +330,8 @@ class BookingWizard extends HTMLElement {
     changeStep(offset) {
         this.step += offset;
         if (this.step < 1) this.step = 1;
-        if (this.step > 5) this.step = 5;
+        const maxStep = this.bookingData.id && !this.savedBookingResult ? 4 : 5;
+        if (this.step > maxStep) this.step = maxStep;
         this.renderStep();
     }
 
@@ -431,9 +432,13 @@ class BookingWizard extends HTMLElement {
         if (this.step === 4) {
             // Save booking
             await this.saveBooking();
+            if (this.bookingData.id && !this.savedBookingResult) {
+                this.close();
+            }
             return;
         }
-        if (this.step < 5) {
+        const maxStep = (this.bookingData.id && !this.savedBookingResult) ? 4 : 5;
+        if (this.step < maxStep) {
             this.step++;
             this.renderStep();
         }
@@ -471,9 +476,16 @@ class BookingWizard extends HTMLElement {
     }
 
     renderProgress() {
+        const step5Progress = this.shadowRoot.getElementById('step5Progress');
+        const showStep5 = (this.step === 5 || this.savedBookingResult !== null);
+        if (step5Progress) {
+            step5Progress.style.display = showStep5 ? 'flex' : 'none';
+        }
+
         const steps = this.shadowRoot.querySelectorAll('.progress-step');
         steps.forEach(s => {
             const sNum = parseInt(s.dataset.step);
+            if (sNum === 5 && !showStep5) return;
             s.classList.remove('active', 'completed');
             if (sNum === this.step) s.classList.add('active');
             else if (sNum < this.step) s.classList.add('completed');
@@ -494,7 +506,11 @@ class BookingWizard extends HTMLElement {
             title.textContent = 'Reserva Confirmada';
         } else {
             nextBtn.style.display = 'block';
-            nextBtn.textContent = this.step === 4 ? 'Confirmar Reserva' : 'Siguiente';
+            if (this.step === 4) {
+                nextBtn.textContent = this.bookingData.id ? 'Guardar Cambios' : 'Confirmar Reserva';
+            } else {
+                nextBtn.textContent = 'Siguiente';
+            }
             title.textContent = this.bookingData.id ? 'Editar Reserva' : 'Nueva Reserva';
         }
 
