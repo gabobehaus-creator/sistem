@@ -301,8 +301,7 @@ class BookingWizard extends HTMLElement {
     changeStep(offset) {
         this.step += offset;
         if (this.step < 1) this.step = 1;
-        const maxStep = this.bookingData.id && !this.savedBookingResult ? 4 : 5;
-        if (this.step > maxStep) this.step = maxStep;
+        if (this.step > 5) this.step = 5;
         this.renderStep();
     }
 
@@ -403,13 +402,9 @@ class BookingWizard extends HTMLElement {
         if (this.step === 4) {
             // Save booking
             await this.saveBooking();
-            if (this.bookingData.id && !this.savedBookingResult) {
-                this.close();
-            }
             return;
         }
-        const maxStep = (this.bookingData.id && !this.savedBookingResult) ? 4 : 5;
-        if (this.step < maxStep) {
+        if (this.step < 5) {
             this.step++;
             this.renderStep();
         }
@@ -417,13 +412,32 @@ class BookingWizard extends HTMLElement {
 
     async saveBooking() {
         try {
-            const isEditing = !!this.bookingData.id;
-            const method = isEditing ? 'PUT' : 'POST';
-            const url = isEditing ? `/api/bookings/${this.bookingData.id}` : '/api/bookings';
+            const isEditing = !!this.bookingData.id && !this.savedBookingResult;
+            if (isEditing) {
+                const response = await fetch(`/api/bookings/${this.bookingData.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        ...this.bookingData,
+                        status: this.bookingData.status || 'reserved',
+                        confirmed: true
+                    })
+                });
+                if (response.ok) {
+                    alert("Reserva actualizada con éxito");
+                    this.close();
+                } else {
+                    alert("Error al actualizar la reserva");
+                }
+                return;
+            }
+
+            const method = 'POST';
+            const url = '/api/bookings';
             
             const payload = {
                 ...this.bookingData,
-                status: isEditing ? (this.bookingData.status || 'reserved') : 'reserved',
+                status: 'reserved',
                 confirmed: true
             };
 
@@ -436,13 +450,8 @@ class BookingWizard extends HTMLElement {
             if (response.ok) {
                 const result = await response.json();
                 this.savedBookingResult = result.data || result;
-                if (!isEditing) {
-                    this.step = 5;
-                    this.renderStep();
-                } else {
-                    alert("Reserva actualizada con éxito");
-                    this.close();
-                }
+                this.step = 5;
+                this.renderStep();
             } else {
                 alert("Error al guardar la reserva");
             }
@@ -498,7 +507,7 @@ class BookingWizard extends HTMLElement {
 
     renderProgress() {
         const step5Progress = this.shadowRoot.getElementById('step5Progress');
-        const showStep5 = (this.step === 5 || this.savedBookingResult !== null);
+        const showStep5 = !this.bookingData.id || this.savedBookingResult !== null;
         if (step5Progress) {
             step5Progress.style.display = showStep5 ? 'flex' : 'none';
         }
