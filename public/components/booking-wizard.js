@@ -196,7 +196,7 @@ class BookingWizard extends HTMLElement {
                     <button type="button" class="progress-step" data-step="2">2. Huésped</button>
                     <button type="button" class="progress-step" data-step="3">3. Extras</button>
                     <button type="button" class="progress-step" data-step="4">4. Pago</button>
-                    <button type="button" class="progress-step" data-step="5" id="step5Progress" style="display: none;">5. Confirmación</button>
+                    <button type="button" class="progress-step" data-step="5" id="step5Progress">5. Confirmación</button>
                 </div>
 
                 <div class="modal-body" id="wizardBody">
