@@ -657,6 +657,7 @@ class BookingWizard extends HTMLElement {
                         <select id="invoice_type">
                             <option value="B" ${this.bookingData.invoice_type === 'B' ? 'selected' : ''}>Factura B</option>
                             <option value="A" ${this.bookingData.invoice_type === 'A' ? 'selected' : ''}>Factura A</option>
+                            <option value="T" ${this.bookingData.invoice_type === 'T' ? 'selected' : ''}>Factura T</option>
                         </select>
                     </div>
                     <div class="form-group">
