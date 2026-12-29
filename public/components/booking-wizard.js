@@ -210,7 +210,9 @@ class BookingWizard extends HTMLElement {
                     </div>
                     <div style="margin-left: auto; display: flex; gap: 10px;">
                         <button class="btn btn-secondary" id="cancelBtn">Cancelar</button>
+                        <button class="btn btn-warning" id="paymentBtn" style="display:none; background-color: #d69e2e; color: white;">Registrar Pago</button>
                         <button class="btn btn-success" id="checkinBtn" style="display:none;">Realizar Check-in</button>
+                        <button class="btn btn-secondary" id="checkoutBtn" style="display:none; background-color: #4a5568; color: white;">Realizar Check-out</button>
                         <button class="btn btn-primary" id="nextBtn">Siguiente</button>
                     </div>
                 </div>
