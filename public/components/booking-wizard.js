@@ -212,6 +212,7 @@ class BookingWizard extends HTMLElement {
         this.shadowRoot.getElementById('nextBtn').addEventListener('click', () => this.handleNext());
 
         await this.fetchRooms();
+        this.style.display = 'none';
         this.renderStep();
     }
 
