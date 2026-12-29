@@ -169,6 +169,7 @@ class BookingWizard extends HTMLElement {
                     border-top: 1px solid #e2e8f0;
                     display: flex;
                     justify-content: space-between;
+                    align-items: center;
                 }
                 .summary-card {
                     background: #f7fafc;
@@ -203,9 +204,13 @@ class BookingWizard extends HTMLElement {
                 </div>
 
                 <div class="modal-footer" id="wizardFooter">
-                    <button class="btn btn-secondary" id="prevBtn" style="display:none;">Anterior</button>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-secondary" id="prevBtn" style="display:none;">Anterior</button>
+                        <button class="btn btn-danger" id="deleteBtn" style="display:none;">Eliminar Reserva</button>
+                    </div>
                     <div style="margin-left: auto; display: flex; gap: 10px;">
                         <button class="btn btn-secondary" id="cancelBtn">Cancelar</button>
+                        <button class="btn btn-success" id="checkinBtn" style="display:none;">Realizar Check-in</button>
                         <button class="btn btn-primary" id="nextBtn">Siguiente</button>
                     </div>
                 </div>
@@ -218,6 +223,8 @@ class BookingWizard extends HTMLElement {
         this.shadowRoot.getElementById('cancelBtn').addEventListener('click', () => this.close());
         this.shadowRoot.getElementById('prevBtn').addEventListener('click', () => this.changeStep(-1));
         this.shadowRoot.getElementById('nextBtn').addEventListener('click', () => this.handleNext());
+        this.shadowRoot.getElementById('deleteBtn').addEventListener('click', () => this.deleteBooking());
+        this.shadowRoot.getElementById('checkinBtn').addEventListener('click', () => this.performCheckin());
 
         this.shadowRoot.querySelectorAll('.progress-step').forEach(stepEl => {
             stepEl.addEventListener('click', (e) => {
@@ -446,12 +453,13 @@ class BookingWizard extends HTMLElement {
 
     async saveBooking() {
         try {
-            const method = 'POST';
-            const url = '/api/bookings';
+            const isEditing = !!this.bookingData.id;
+            const method = isEditing ? 'PUT' : 'POST';
+            const url = isEditing ? `/api/bookings/${this.bookingData.id}` : '/api/bookings';
             
             const payload = {
                 ...this.bookingData,
-                status: 'reserved',
+                status: isEditing ? (this.bookingData.status || 'reserved') : 'reserved',
                 confirmed: true
             };
 
@@ -464,14 +472,63 @@ class BookingWizard extends HTMLElement {
             if (response.ok) {
                 const result = await response.json();
                 this.savedBookingResult = result.data || result;
-                this.step = 5;
-                this.renderStep();
+                if (!isEditing) {
+                    this.step = 5;
+                    this.renderStep();
+                } else {
+                    alert("Reserva actualizada con éxito");
+                    this.close();
+                }
             } else {
                 alert("Error al guardar la reserva");
             }
         } catch (e) {
             console.error("Error saving booking", e);
             alert("Error de red al guardar la reserva");
+        }
+    }
+
+    async deleteBooking() {
+        if (!this.bookingData.id) return;
+        if (!confirm("¿Está seguro de que desea eliminar esta reserva?")) return;
+
+        try {
+            const response = await fetch(`/api/bookings/${this.bookingData.id}`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (response.ok) {
+                alert("Reserva eliminada con éxito");
+                this.close();
+            } else {
+                alert("Error al eliminar la reserva");
+            }
+        } catch (e) {
+            console.error("Error deleting booking", e);
+            alert("Error de red al eliminar la reserva");
+        }
+    }
+
+    async performCheckin() {
+        if (!this.bookingData.id) return;
+        try {
+            const response = await fetch(`/api/bookings/${this.bookingData.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...this.bookingData,
+                    status: 'occupied'
+                })
+            });
+            if (response.ok) {
+                alert("Check-in realizado con éxito");
+                this.close();
+            } else {
+                alert("Error al realizar el check-in");
+            }
+        } catch (e) {
+            console.error("Error performing check-in", e);
+            alert("Error de red al realizar el check-in");
         }
     }
 
@@ -499,19 +556,28 @@ class BookingWizard extends HTMLElement {
         const nextBtn = this.shadowRoot.getElementById('nextBtn');
         const title = this.shadowRoot.getElementById('modalTitle');
 
+        const isEditing = !!this.bookingData.id;
+        const deleteBtn = this.shadowRoot.getElementById('deleteBtn');
+        const checkinBtn = this.shadowRoot.getElementById('checkinBtn');
+
         prevBtn.style.display = (this.step > 1 && this.step < 5) ? 'block' : 'none';
+        deleteBtn.style.display = isEditing ? 'block' : 'none';
+        checkinBtn.style.display = (isEditing && this.bookingData.status !== 'occupied' && this.bookingData.status !== 'checked-out') ? 'block' : 'none';
+
         if (this.step === 5) {
             nextBtn.style.display = 'none';
             prevBtn.style.display = 'none';
+            deleteBtn.style.display = 'none';
+            checkinBtn.style.display = 'none';
             title.textContent = 'Reserva Confirmada';
         } else {
             nextBtn.style.display = 'block';
             if (this.step === 4) {
-                nextBtn.textContent = this.bookingData.id ? 'Guardar Cambios' : 'Confirmar Reserva';
+                nextBtn.textContent = isEditing ? 'Guardar Cambios' : 'Confirmar Reserva';
             } else {
                 nextBtn.textContent = 'Siguiente';
             }
-            title.textContent = this.bookingData.id ? 'Editar Reserva' : 'Nueva Reserva';
+            title.textContent = isEditing ? 'Editar Reserva' : 'Nueva Reserva';
         }
 
         if (this.step === 1) {
