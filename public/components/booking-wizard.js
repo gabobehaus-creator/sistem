@@ -559,10 +559,14 @@ class BookingWizard extends HTMLElement {
         const isEditing = !!this.bookingData.id;
         const deleteBtn = this.shadowRoot.getElementById('deleteBtn');
         const checkinBtn = this.shadowRoot.getElementById('checkinBtn');
+        const checkoutBtn = this.shadowRoot.getElementById('checkoutBtn');
+        const paymentBtn = this.shadowRoot.getElementById('paymentBtn');
 
         prevBtn.style.display = (this.step > 1 && this.step < 5) ? 'block' : 'none';
-        deleteBtn.style.display = isEditing ? 'block' : 'none';
-        checkinBtn.style.display = (isEditing && this.bookingData.status !== 'occupied' && this.bookingData.status !== 'checked-out') ? 'block' : 'none';
+        deleteBtn.style.display = (isEditing && this.bookingData.status !== 'occupied' && this.bookingData.status !== 'checked-out') ? 'block' : 'none';
+        checkinBtn.style.display = (isEditing && this.bookingData.status === 'reserved') ? 'block' : 'none';
+        if (checkoutBtn) checkoutBtn.style.display = (isEditing && this.bookingData.status === 'occupied') ? 'block' : 'none';
+        if (paymentBtn) paymentBtn.style.display = (isEditing && this.bookingData.status !== 'checked-out' && (this.bookingData.total_amount - this.bookingData.deposit_amount > 0)) ? 'block' : 'none';
 
         if (this.step === 5) {
             nextBtn.style.display = 'none';
