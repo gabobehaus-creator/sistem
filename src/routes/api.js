@@ -425,12 +425,41 @@ router.get('/bookings/incoming', async (req, res) => {
 
 router.put('/bookings/:id/approve', async (req, res) => {
     const { id } = req.params;
-    const { room_id, start_date, end_date, notes, time_slot } = req.body;
+    let { room_id, start_date, end_date, notes, time_slot } = req.body;
 
     try {
         let booking = null;
         if (id.startsWith('ext-')) {
             booking = await Booking.findOne({ where: { external_id: id } });
+            if (!booking) {
+                // Si la reserva externa no está en la base de datos, extraemos datos por defecto o del body
+                if (!room_id) {
+                    const parts = id.split('-');
+                    // id formato: ext-{codigo}-{start_date}
+                    if (parts.length >= 2) {
+                        const roomName = parts[1];
+                        const foundRoom = await Room.findOne({ where: { name: roomName } });
+                        if (foundRoom) {
+                            room_id = foundRoom.id;
+                        }
+                    }
+                }
+                if (!room_id) {
+                    const anyRoom = await Room.findOne();
+                    room_id = anyRoom ? anyRoom.id : 1;
+                }
+                if (!start_date) {
+                    const parts = id.split('-');
+                    if (parts.length >= 3) {
+                        start_date = parts.slice(2).join('-');
+                    } else {
+                        start_date = new Date().toISOString().split('T')[0];
+                    }
+                }
+                if (!end_date) {
+                    end_date = start_date;
+                }
+            }
         } else {
             booking = await Booking.findByPk(id);
         }
