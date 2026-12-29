@@ -527,8 +527,8 @@ class BookingWizard extends HTMLElement {
         prevBtn.style.display = (this.step > 1 && this.step < 5) ? 'block' : 'none';
         deleteBtn.style.display = (isEditing && this.bookingData.status !== 'occupied' && this.bookingData.status !== 'checked-out') ? 'block' : 'none';
         checkinBtn.style.display = (isEditing && this.bookingData.status === 'reserved') ? 'block' : 'none';
-        if (checkoutBtn) checkoutBtn.style.display = (isEditing && this.bookingData.status === 'occupied') ? 'block' : 'none';
-        if (paymentBtn) paymentBtn.style.display = (isEditing && this.bookingData.status !== 'checked-out' && (this.bookingData.total_amount - this.bookingData.deposit_amount > 0)) ? 'block' : 'none';
+        checkoutBtn.style.display = (isEditing && this.bookingData.status === 'occupied') ? 'block' : 'none';
+        paymentBtn.style.display = (isEditing && this.bookingData.status !== 'checked-out' && (this.bookingData.total_amount - this.bookingData.deposit_amount > 0)) ? 'block' : 'none';
 
         if (this.step === 5) {
             nextBtn.style.display = 'none';
