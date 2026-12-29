@@ -90,9 +90,15 @@ class BookingWizard extends HTMLElement {
                     display: flex;
                     align-items: center;
                     gap: 6px;
+                    cursor: pointer;
+                    background: none;
+                    border: none;
+                    font: inherit;
+                    padding: 0;
                 }
                 .progress-step.active { color: #0056b3; }
                 .progress-step.completed { color: #38a169; }
+                .progress-step:hover { text-decoration: underline; }
 
                 .modal-body {
                     padding: 20px;
@@ -185,11 +191,11 @@ class BookingWizard extends HTMLElement {
                 </div>
                 
                 <div class="progress-container" id="progressBar">
-                    <div class="progress-step active" data-step="1">1. Fechas</div>
-                    <div class="progress-step" data-step="2">2. Huésped</div>
-                    <div class="progress-step" data-step="3">3. Extras</div>
-                    <div class="progress-step" data-step="4">4. Pago</div>
-                    <div class="progress-step" data-step="5">5. Confirmación</div>
+                    <button type="button" class="progress-step active" data-step="1">1. Fechas</button>
+                    <button type="button" class="progress-step" data-step="2">2. Huésped</button>
+                    <button type="button" class="progress-step" data-step="3">3. Extras</button>
+                    <button type="button" class="progress-step" data-step="4">4. Pago</button>
+                    <button type="button" class="progress-step" data-step="5">5. Confirmación</button>
                 </div>
 
                 <div class="modal-body" id="wizardBody">
@@ -212,6 +218,13 @@ class BookingWizard extends HTMLElement {
         this.shadowRoot.getElementById('cancelBtn').addEventListener('click', () => this.close());
         this.shadowRoot.getElementById('prevBtn').addEventListener('click', () => this.changeStep(-1));
         this.shadowRoot.getElementById('nextBtn').addEventListener('click', () => this.handleNext());
+
+        this.shadowRoot.querySelectorAll('.progress-step').forEach(stepEl => {
+            stepEl.addEventListener('click', (e) => {
+                const targetStep = parseInt(e.currentTarget.dataset.step);
+                this.navigateToStep(targetStep);
+            });
+        });
 
         await this.fetchRooms();
         this.renderStep();
@@ -321,6 +334,47 @@ class BookingWizard extends HTMLElement {
         this.renderStep();
     }
 
+    validateStep(stepNum) {
+        if (stepNum === 1) {
+            if (!this.bookingData.start_date || !this.bookingData.end_date) {
+                alert("Por favor, seleccione las fechas de Check-in y Check-out.");
+                return false;
+            }
+            if (new Date(this.bookingData.start_date) > new Date(this.bookingData.end_date)) {
+                alert("La fecha de check-in no puede ser posterior a la fecha de check-out.");
+                return false;
+            }
+        } else if (stepNum === 2) {
+            if (!this.bookingData.client_name.trim() || !this.bookingData.document_number.trim()) {
+                alert("Por favor, complete el nombre del huésped y el DNI/Pasaporte.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    navigateToStep(targetStep) {
+        if (targetStep === this.step) return;
+
+        // Collecting data from current step before moving
+        this.collectStepData();
+
+        if (targetStep < this.step) {
+            // Moving backwards is always allowed
+            this.step = targetStep;
+            this.renderStep();
+        } else if (targetStep > this.step) {
+            // Moving forwards: can only go to immediate next step if current is valid, or validate all steps sequentially up to targetStep
+            for (let s = this.step; s < targetStep; s++) {
+                if (!this.validateStep(s)) {
+                    return;
+                }
+            }
+            this.step = targetStep;
+            this.renderStep();
+        }
+    }
+
     collectStepData() {
         const body = this.shadowRoot.getElementById('wizardBody');
         if (this.step === 1) {
@@ -370,20 +424,8 @@ class BookingWizard extends HTMLElement {
     async handleNext() {
         this.collectStepData();
 
-        if (this.step === 1) {
-            if (!this.bookingData.start_date || !this.bookingData.end_date) {
-                alert("Por favor, seleccione las fechas de Check-in y Check-out.");
-                return;
-            }
-            if (new Date(this.bookingData.start_date) > new Date(this.bookingData.end_date)) {
-                alert("La fecha de check-in no puede ser posterior a la fecha de check-out.");
-                return;
-            }
-        } else if (this.step === 2) {
-            if (!this.bookingData.client_name.trim() || !this.bookingData.document_number.trim()) {
-                alert("Por favor, complete el nombre del huésped y el DNI/Pasaporte.");
-                return;
-            }
+        if (!this.validateStep(this.step)) {
+            return;
         }
 
         if (this.step === 4) {
